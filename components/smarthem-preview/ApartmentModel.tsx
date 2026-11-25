@@ -5,29 +5,77 @@ import { Canvas, useLoader, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { Lightbulb, Plug, Thermometer, Droplets, PersonStanding, LockKeyhole, UnlockKeyhole, Tv, Speaker, DoorOpen, DoorClosed, Camera, ShieldAlert, Zap, Radio, CircleHelp, SlidersHorizontal } from "lucide-react";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import { CanvasTexture, DoubleSide, OrthographicCamera, SRGBColorSpace } from "three";
+import { CanvasTexture, DoubleSide, OrthographicCamera, SRGBColorSpace, BufferAttribute } from "three";
 
 export type Room = { id: string; name: string; x: number; z: number; area?: string; notes?: string };
 export type Device = { id: string; name: string; type: string; roomId: string; x: number; z: number; manufacturer?: string; entityId?: string };
 export type LightState = { on: boolean; brightness: number };
 
 const parts = [
-  { file: "/hemmet3d/vaggar.stl", color: "#d9e2e9", opacity: 1 },
-  { file: "/hemmet3d/dorrar.stl", color: "#c67b62", opacity: 1 },
-  { file: "/hemmet3d/fonster.stl", color: "#73c9ef", opacity: .55 },
-  { file: "/hemmet3d/balkong.stl", color: "#e8c55a", opacity: .85 },
-  { file: "/hemmet3d/golv.stl", color: "#a69b8a", opacity: 1 },
+  { file: "/hemmet3d/kville7/vaggar.stl", color: "#eee6d8", opacity: 1, kind: "wall" },
+  { file: "/hemmet3d/kville7/dorrar.stl", color: "#fafafa", opacity: 1, kind: "door" },
+  { file: "/hemmet3d/kville7/fonster.stl", color: "#a4d7ed", opacity: .42, kind: "glass" },
+  { file: "/hemmet3d/kville7/golv.stl", color: "#ffffff", opacity: 1, kind: "floor" },
 ];
-function Part({ file, color, opacity }: (typeof parts)[number]) {
-  const geometry = useLoader(STLLoader, file);
-  return <mesh geometry={geometry}><meshStandardMaterial color={color} transparent={opacity < 1} opacity={opacity} side={DoubleSide} roughness={.7} depthWrite={opacity === 1} /></mesh>;
+function Part({ file, color, opacity, kind, top }: (typeof parts)[number] & { top: boolean }) {
+  const source = useLoader(STLLoader, file);
+  const geometry = useMemo(() => {
+    if (kind !== "floor") return source;
+    const g = source.clone();
+    const p = g.attributes.position;
+    const uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      uv[i * 2] = (p.getX(i) + 4.048) / 8.096;
+      uv[i * 2 + 1] = (p.getZ(i) + 5.805) / 11.61;
+    }
+    g.setAttribute("uv", new BufferAttribute(uv, 2));
+    return g;
+  }, [source, kind]);
+  const texture = useMemo(() => {
+    if (kind !== "floor") return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024; canvas.height = 1536;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    let seed = 42;
+    const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let x = 0; x < 1024; x += 24) {
+      for (let y = -Math.floor(rand()*180); y < 1536; y += 180) {
+        const v = Math.floor(rand()*22);
+        ctx.fillStyle = `rgb(${177+v},${137+v},${94+v})`;
+        ctx.fillRect(x,y,24,180);
+        ctx.strokeStyle = "rgba(70,45,25,.22)";
+        ctx.strokeRect(x+.5,y+.5,23,179);
+        for(let j=0;j<8;j++) {
+          ctx.fillStyle = `rgba(90,55,25,${rand()*.12})`;
+          ctx.fillRect(x+rand()*23,y+rand()*100,1,30+rand()*80);
+        }
+      }
+    }
+    // Bathroom footprint from the projected wall geometry (world X/Z).
+    const px = (x:number) => (x+4.048)/8.096*1024;
+    const py = (z:number) => (1-(z+5.805)/11.61)*1536;
+    const left=px(-3.74), right=px(-2.02), upper=py(1.50), lower=py(-1.36);
+    ctx.save(); ctx.beginPath(); ctx.rect(left,upper,right-left,lower-upper); ctx.clip();
+    ctx.fillStyle="#aeb4b8"; ctx.fillRect(left,upper,right-left,lower-upper);
+    ctx.strokeStyle="#dce0e2"; ctx.lineWidth=1.5;
+    for(let x=left;x<right;x+=38) for(let y=upper;y<lower;y+=40) ctx.strokeRect(x,y,38,40);
+    ctx.restore();
+    const t = new CanvasTexture(canvas); t.colorSpace=SRGBColorSpace; t.anisotropy=4;
+    return t;
+  }, [kind]);
+  useEffect(() => () => { texture?.dispose(); }, [texture]);
+  useEffect(() => () => { if (geometry !== source) geometry.dispose(); }, [geometry, source]);
+  return <mesh geometry={geometry} castShadow={!top && kind !== "floor" && kind !== "glass"} receiveShadow={!top}>
+    <meshStandardMaterial color={top && kind === "wall" ? "#c5bfb3" : color} map={texture} transparent={opacity < 1} opacity={opacity} side={DoubleSide} roughness={kind === "glass" ? .18 : .85} depthWrite={opacity === 1} />
+  </mesh>;
 }
 function FitTopCamera() {
   const { camera, size } = useThree();
   useEffect(() => {
     if (!(camera instanceof OrthographicCamera) || !size.width || !size.height) return;
     const aspect = size.width / size.height;
-    const halfHeight = Math.max(7.8, 5.2 / aspect);
+    const halfHeight = Math.max(6.7, 4.7 / aspect);
     camera.left = -halfHeight * aspect;
     camera.right = halfHeight * aspect;
     camera.top = halfHeight;
@@ -213,13 +261,14 @@ export default function ApartmentModel({ view, rooms, devices, lights, securityS
 }) {
   const top = view === "2d";
   return <div className="h-[min(65svh,650px)] min-h-[320px] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#101b2d]">
-    <Canvas key={`${view}-${reset}`} orthographic={top} camera={top ? { position: [0,22,.001], zoom: 1, near: .1, far: 100 } : { position: [12,15,17], fov: 48, near: .1, far: 100 }} gl={{ antialias: true }} onPointerMissed={() => { if (!placingRoom && !placingDevice) onClearSelection?.(); }}>
+    <Canvas shadows={!top} key={`${view}-${reset}`} orthographic={top} camera={top ? { position: [0,22,.001], zoom: 1, near: .1, far: 100 } : { position: [12,15,17], fov: 48, near: .1, far: 100 }} gl={{ antialias: true }} onPointerMissed={() => { if (!placingRoom && !placingDevice) onClearSelection?.(); }}>
       {top && <FitTopCamera />}
       <color attach="background" args={["#101b2d"]} />
-      <ambientLight intensity={1.35} />
-      <directionalLight position={[6,14,7]} intensity={2.2} />
+      <ambientLight intensity={top ? 1.35 : .85} />
+      <hemisphereLight args={["#fff5e5", "#8190a5", .65]} />
+      <directionalLight position={[6,14,7]} intensity={top ? 1.6 : 2} castShadow={!top} shadow-mapSize-width={1024} shadow-mapSize-height={1024} shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={9} shadow-camera-bottom={-9} shadow-normalBias={.025} />
       <gridHelper args={[20,20,"#334155","#1e293b"]} position={[0,-.025,0]} />
-      <Suspense fallback={null}>{parts.map(part => <Part key={part.file} {...part} />)}</Suspense>
+      <Suspense fallback={null}>{parts.map(part => <Part key={part.file} {...part} top={top} />)}</Suspense>
       {placingRoom && top && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0,.16,0]} onClick={event => { event.stopPropagation(); onPlaceRoom?.(event.point.x, event.point.z); }}>
         <planeGeometry args={[200,200]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
@@ -239,7 +288,7 @@ export default function ApartmentModel({ view, rooms, devices, lights, securityS
           <DeviceMarker device={device} lights={lights} securityStates={securityStates} mediaStates={mediaStates} climateStates={climateStates} electricStates={electricStates} selected={selected} disabled={!!(placingDevice || placingRoom)} onSelect={onSelect} />
         </group>;
       })}
-      <OrbitControls makeDefault target={[0,.8,0]} enableDamping minDistance={3} maxDistance={35} maxPolarAngle={top ? .001 : Math.PI / 2.05} enableRotate={!top} />
+      <OrbitControls makeDefault target={[0,top ? 0 : .8,0]} enableDamping minDistance={3} maxDistance={35} maxPolarAngle={top ? .001 : Math.PI / 2.05} enableRotate={!top} />
     </Canvas>
   </div>;
 }

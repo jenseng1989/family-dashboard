@@ -19,8 +19,19 @@ const menu = [
   { name: "El", icon: Zap }, { name: "Klimat", icon: Thermometer },
   { name: "Administration", icon: Settings },
 ] as const;
-const ROOMS = "family-dashboard:hemmet3d:rooms:v1";
-const DEVICES = "family-dashboard:hemmet3d:devices:v1";
+const ROOMS = "family-dashboard:hemmet3d:kville7:rooms:v1";
+const DEVICES = "family-dashboard:hemmet3d:kville7:devices:v1";
+const ROOM_SEED_KEY = "family-dashboard:hemmet3d:kville7:room-seed:v2";
+const DEFAULT_ROOMS: Room[] = [
+  { id: "kville7-hall", name: "Hall", x: -1.15, z: 2.1 },
+  { id: "kville7-badrum", name: "Badrum", x: -2.85, z: 0.1 },
+  { id: "kville7-kok", name: "Kök", x: -2.65, z: -3.8 },
+  { id: "kville7-vardagsrum", name: "Vardagsrum", x: 1.9, z: -3.8 },
+  { id: "kville7-sovrum1", name: "Sovrum 1", x: 1.65, z: 2.0 },
+  { id: "kville7-signes-rum", name: "Signes rum", x: 1.65, z: -0.65 },
+  { id: "kville7-balkong", name: "Balkong", x: 2.4, z: -6.15 },
+];
+
 // Förberedelse för framtida Home Assistant: inga nätverksanrop eller hemligheter lagras.
 const HA_ENTITY_ID = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/;
 function haEntityStatus(value: string | undefined): "missing" | "invalid" | "ready" {
@@ -50,21 +61,21 @@ function exportHaMapping(devices: Device[], rooms: Room[]) {
 }
 // Fullständig lokal säkerhetskopia – separat från Home Assistant-mappningen.
 const BACKUP_KEYS = [
-  "family-dashboard:hemmet3d:rooms:v1",
-  "family-dashboard:hemmet3d:devices:v1",
-  "family-dashboard:hemmet3d:demo-lights:v1",
-  "family-dashboard:hemmet3d:light-scenes:v1",
-  "family-dashboard:smarthem-preview:device-prefs:v1",
-  "family-dashboard:smarthem-preview:routines:v1",
-  "family-dashboard:smarthem-preview:security-states:v1",
-  "family-dashboard:smarthem-preview:security-events:v1",
-  "family-dashboard:smarthem-preview:climate-states:v1",
-  "family-dashboard:smarthem-preview:climate-history:v1",
-  "family-dashboard:smarthem-preview:electric-states:v1",
-  "family-dashboard:smarthem-preview:electric-history:v1",
-  "family-dashboard:smarthem-preview:media-states:v1",
-  "family-dashboard:smarthem-preview:alert-settings:v1",
-  "family-dashboard:smarthem-preview:alert-dismissed:v1",
+  "family-dashboard:hemmet3d:kville7:rooms:v1",
+  "family-dashboard:hemmet3d:kville7:devices:v1",
+  "family-dashboard:hemmet3d:kville7:demo-lights:v1",
+  "family-dashboard:hemmet3d:kville7:light-scenes:v1",
+  "family-dashboard:smarthem-preview:kville7:device-prefs:v1",
+  "family-dashboard:smarthem-preview:kville7:routines:v1",
+  "family-dashboard:smarthem-preview:kville7:security-states:v1",
+  "family-dashboard:smarthem-preview:kville7:security-events:v1",
+  "family-dashboard:smarthem-preview:kville7:climate-states:v1",
+  "family-dashboard:smarthem-preview:kville7:climate-history:v1",
+  "family-dashboard:smarthem-preview:kville7:electric-states:v1",
+  "family-dashboard:smarthem-preview:kville7:electric-history:v1",
+  "family-dashboard:smarthem-preview:kville7:media-states:v1",
+  "family-dashboard:smarthem-preview:kville7:alert-settings:v1",
+  "family-dashboard:smarthem-preview:kville7:alert-dismissed:v1",
 ] as const;
 type BackupPayload = {
   format: "family-dashboard-smarthem-backup";
@@ -85,6 +96,8 @@ function exportSmarthemBackup() {
     const raw = localStorage.getItem(key);
     if (raw !== null) data[key] = JSON.parse(raw) as unknown;
   }
+  data[ROOMS] ??= [];
+  data[DEVICES] ??= [];
   downloadJson({format: "family-dashboard-smarthem-backup", schemaVersion: 1,
     exportedAt: new Date().toISOString(), data} satisfies BackupPayload,
     `smarthem-sakerhetskopia-${new Date().toISOString().slice(0,10)}.json`);
@@ -123,24 +136,24 @@ function parseSmarthemBackup(value: unknown): { data: Record<string, unknown>; r
   }
   throw new Error("Okänt filformat. Välj en Smarthem-säkerhetskopia eller Home Assistant-mappning.");
 }
-const DEVICE_PREFS = "family-dashboard:smarthem-preview:device-prefs:v1";
+const DEVICE_PREFS = "family-dashboard:smarthem-preview:kville7:device-prefs:v1";
 type DevicePrefs = { favorites: string[]; groups: Record<string,string> };
-const LIGHTS = "family-dashboard:hemmet3d:demo-lights:v1";
-const SCENES = "family-dashboard:hemmet3d:light-scenes:v1";
-const SECURITY_STATES = "family-dashboard:smarthem-preview:security-states:v1";
-const SECURITY_EVENTS = "family-dashboard:smarthem-preview:security-events:v1";
+const LIGHTS = "family-dashboard:hemmet3d:kville7:demo-lights:v1";
+const SCENES = "family-dashboard:hemmet3d:kville7:light-scenes:v1";
+const SECURITY_STATES = "family-dashboard:smarthem-preview:kville7:security-states:v1";
+const SECURITY_EVENTS = "family-dashboard:smarthem-preview:kville7:security-events:v1";
 type SecurityState = { active: boolean };
 type SecurityEvent = { id: string; deviceId: string; deviceName: string; message: string; timestamp: string };
-const CLIMATE_STATES = "family-dashboard:smarthem-preview:climate-states:v1";
-const CLIMATE_HISTORY = "family-dashboard:smarthem-preview:climate-history:v1";
+const CLIMATE_STATES = "family-dashboard:smarthem-preview:kville7:climate-states:v1";
+const CLIMATE_HISTORY = "family-dashboard:smarthem-preview:kville7:climate-history:v1";
 type ClimateState = { temperature: number; humidity: number; target: number };
 type ClimateReading = { timestamp: string; temperature: number; humidity: number };
 const DEFAULT_CLIMATE: ClimateState = { temperature: 21, humidity: 45, target: 21 };
 const climateNumber = (n: unknown, low: number, high: number): n is number => typeof n === "number" && Number.isFinite(n) && n >= low && n <= high;
 const validClimate = (v: unknown): v is ClimateState => !!v && typeof v === "object" && climateNumber((v as ClimateState).temperature,-30,60) && climateNumber((v as ClimateState).humidity,0,100) && climateNumber((v as ClimateState).target,16,30);
 const validReading = (v: unknown): v is ClimateReading => !!v && typeof v === "object" && typeof (v as ClimateReading).timestamp === "string" && climateNumber((v as ClimateReading).temperature,-30,60) && climateNumber((v as ClimateReading).humidity,0,100);
-const ELECTRIC_STATES = "family-dashboard:smarthem-preview:electric-states:v1";
-const ELECTRIC_HISTORY = "family-dashboard:smarthem-preview:electric-history:v1";
+const ELECTRIC_STATES = "family-dashboard:smarthem-preview:kville7:electric-states:v1";
+const ELECTRIC_HISTORY = "family-dashboard:smarthem-preview:kville7:electric-history:v1";
 type ElectricState = { watts: number; kwh: number };
 type ElectricReading = { timestamp: string; watts: number; kwh: number };
 const DEFAULT_ELECTRIC: ElectricState = { watts: 0, kwh: 0 };
@@ -164,8 +177,8 @@ function ElectricChart({ readings }: { readings: ElectricReading[] }) {
   const xy = points.map((p,i) => `${points.length === 1 ? 50 : 5 + i*90/(points.length-1)},${85 - (p.kwh-min)/range*70}`).join(" ");
   return <div className="space-y-2"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Historik över registrerad energi i kilowattimmar" className="h-32 w-full rounded-lg bg-slate-950/50"><line x1="5" y1="85" x2="95" y2="85" stroke="#475569" strokeWidth=".5"/><polyline points={xy} fill="none" stroke="#60a5fa" strokeWidth="1.5" />{points.map((p,i) => <circle key={`${p.timestamp}-${i}`} cx={points.length===1 ? 50 : 5+i*90/(points.length-1)} cy={85-(p.kwh-min)/range*70} r="1.5" fill="#93c5fd" />)}</svg><div className="flex justify-between gap-2 text-xs text-slate-400"><span>{formatNumber(min,2)} kWh</span><span>{formatNumber(max,2)} kWh</span></div><p className="text-xs text-slate-400">Senast registrerat: {new Date(points[points.length-1].timestamp).toLocaleString("sv-SE")}</p></div>;
 }
-const ALERT_SETTINGS_KEY = "family-dashboard:smarthem-preview:alert-settings:v1";
-const ALERT_DISMISSED_KEY = "family-dashboard:smarthem-preview:alert-dismissed:v1";
+const ALERT_SETTINGS_KEY = "family-dashboard:smarthem-preview:kville7:alert-settings:v1";
+const ALERT_DISMISSED_KEY = "family-dashboard:smarthem-preview:kville7:alert-dismissed:v1";
 type AlertSettings = { enabled: boolean; powerEnabled: boolean; powerLimit: number; coldEnabled: boolean; minTemperature: number; hotEnabled: boolean; maxTemperature: number; securityEnabled: boolean };
 const DEFAULT_ALERT_SETTINGS: AlertSettings = { enabled: true, powerEnabled: true, powerLimit: 3000, coldEnabled: true, minTemperature: 18, hotEnabled: true, maxTemperature: 28, securityEnabled: true };
 function isAlertSettings(value: unknown): value is AlertSettings {
@@ -177,7 +190,7 @@ function isAlertSettings(value: unknown): value is AlertSettings {
     typeof v.maxTemperature === "number" && Number.isFinite(v.maxTemperature) && v.maxTemperature >= -30 && v.maxTemperature <= 60;
 }
 type SmartAlert = { id: string; title: string; detail: string; kind: "el" | "klimat" | "övervakning" };
-const ROUTINES_KEY = "family-dashboard:smarthem-preview:routines:v1";
+const ROUTINES_KEY = "family-dashboard:smarthem-preview:kville7:routines:v1";
 type RoutineAction = { deviceId: string; operation: "light_on" | "light_off" | "media_play" | "media_stop" | "lock" | "unlock"; brightness?: number };
 type Routine = { id: string; name: string; actions: RoutineAction[] };
 function validRoutine(value: unknown): value is Routine {
@@ -198,7 +211,7 @@ function allowedOperations(type: string): RoutineAction["operation"][] {
   if (t === "lock") return ["lock", "unlock"];
   return [];
 }
-const MEDIA_STATES = "family-dashboard:smarthem-preview:media-states:v1";
+const MEDIA_STATES = "family-dashboard:smarthem-preview:kville7:media-states:v1";
 type MediaState = { playing: boolean; volume: number; muted: boolean };
 const defaultMediaState: MediaState = { playing: false, volume: 45, muted: false };
 function isMediaState(value: unknown): value is MediaState {
@@ -324,7 +337,18 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
   useEffect(() => {
     try { const saved: unknown = JSON.parse(localStorage.getItem(ALERT_SETTINGS_KEY) ?? "null"); if (isAlertSettings(saved)) setAlertSettings(saved); } catch { /* Standardinställningar */ }
     try { const saved: unknown = JSON.parse(localStorage.getItem(ALERT_DISMISSED_KEY) ?? "[]"); if (Array.isArray(saved)) setDismissedAlerts(saved.filter((v): v is string => typeof v === "string").slice(-200)); } catch { /* Inga kvitterade varningar */ }
-    setRooms(readArray(ROOMS, isRoom));
+    const savedRooms = readArray(ROOMS, isRoom);
+    let initialRooms = savedRooms;
+    try {
+      if (localStorage.getItem(ROOM_SEED_KEY) !== "1") {
+        if (savedRooms.length === 0) {
+          initialRooms = DEFAULT_ROOMS.map(room => ({ ...room }));
+          localStorage.setItem(ROOMS, JSON.stringify(initialRooms));
+        }
+        localStorage.setItem(ROOM_SEED_KEY, "1");
+      }
+    } catch { /* Behåll tillgängliga rum om lokal lagring är blockerad */ }
+    setRooms(initialRooms);
     setDevices(readArray(DEVICES, isDevice));
     try { const v: unknown = JSON.parse(localStorage.getItem(DEVICE_PREFS) ?? "null"); if(v && typeof v === "object") { const p=v as Partial<DevicePrefs>; setDevicePrefs({favorites:Array.isArray(p.favorites)?p.favorites.filter((x):x is string=>typeof x==="string"):[],groups:p.groups && typeof p.groups==="object" && !Array.isArray(p.groups)?Object.fromEntries(Object.entries(p.groups).filter(([,x])=>typeof x==="string")): {}}); } } catch { /* Inga favoriter eller grupper */ }
     setScenes(readArray(SCENES, isScene));
