@@ -21,17 +21,6 @@ const menu = [
 ] as const;
 const ROOMS = "family-dashboard:hemmet3d:kville7:rooms:v1";
 const DEVICES = "family-dashboard:hemmet3d:kville7:devices:v1";
-const ROOM_SEED_KEY = "family-dashboard:hemmet3d:kville7:room-seed:v2";
-const DEFAULT_ROOMS: Room[] = [
-  { id: "kville7-hall", name: "Hall", x: -1.15, z: 2.1 },
-  { id: "kville7-badrum", name: "Badrum", x: -2.85, z: 0.1 },
-  { id: "kville7-kok", name: "Kök", x: -2.65, z: -3.8 },
-  { id: "kville7-vardagsrum", name: "Vardagsrum", x: 1.9, z: -3.8 },
-  { id: "kville7-sovrum1", name: "Sovrum 1", x: 1.65, z: 2.0 },
-  { id: "kville7-signes-rum", name: "Signes rum", x: 1.65, z: -0.65 },
-  { id: "kville7-balkong", name: "Balkong", x: 2.4, z: -6.15 },
-];
-
 // Förberedelse för framtida Home Assistant: inga nätverksanrop eller hemligheter lagras.
 const HA_ENTITY_ID = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/;
 function haEntityStatus(value: string | undefined): "missing" | "invalid" | "ready" {
@@ -337,18 +326,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
   useEffect(() => {
     try { const saved: unknown = JSON.parse(localStorage.getItem(ALERT_SETTINGS_KEY) ?? "null"); if (isAlertSettings(saved)) setAlertSettings(saved); } catch { /* Standardinställningar */ }
     try { const saved: unknown = JSON.parse(localStorage.getItem(ALERT_DISMISSED_KEY) ?? "[]"); if (Array.isArray(saved)) setDismissedAlerts(saved.filter((v): v is string => typeof v === "string").slice(-200)); } catch { /* Inga kvitterade varningar */ }
-    const savedRooms = readArray(ROOMS, isRoom);
-    let initialRooms = savedRooms;
-    try {
-      if (localStorage.getItem(ROOM_SEED_KEY) !== "1") {
-        if (savedRooms.length === 0) {
-          initialRooms = DEFAULT_ROOMS.map(room => ({ ...room }));
-          localStorage.setItem(ROOMS, JSON.stringify(initialRooms));
-        }
-        localStorage.setItem(ROOM_SEED_KEY, "1");
-      }
-    } catch { /* Behåll tillgängliga rum om lokal lagring är blockerad */ }
-    setRooms(initialRooms);
+    setRooms(readArray(ROOMS, isRoom));
     setDevices(readArray(DEVICES, isDevice));
     try { const v: unknown = JSON.parse(localStorage.getItem(DEVICE_PREFS) ?? "null"); if(v && typeof v === "object") { const p=v as Partial<DevicePrefs>; setDevicePrefs({favorites:Array.isArray(p.favorites)?p.favorites.filter((x):x is string=>typeof x==="string"):[],groups:p.groups && typeof p.groups==="object" && !Array.isArray(p.groups)?Object.fromEntries(Object.entries(p.groups).filter(([,x])=>typeof x==="string")): {}}); } } catch { /* Inga favoriter eller grupper */ }
     setScenes(readArray(SCENES, isScene));
@@ -957,7 +935,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-xl bg-slate-950/60 p-3"><p className="text-xs text-slate-400">Sammanlagd effekt</p><p className="mt-1 text-xl font-semibold">{formatNumber(totalWatts)} W</p></div>
               <div className="rounded-xl bg-slate-950/60 p-3"><p className="text-xs text-slate-400">Registrerad energi</p><p className="mt-1 text-xl font-semibold">{formatNumber(totalKwh,2)} kWh</p></div>
-              <div className="rounded-xl bg-slate-950/60 p-3"><p className="text-xs text-slate-400">Spotpris just nu</p><p className="mt-1 text-xl font-semibold">{currentSpotOre == null ? "Saknas" : `${formatNumber(currentSpotOre,1)} öre/kWh`}</p></div>
+              <div className="rounded-xl bg-slate-950/60 p-3"><p className="text-xs text-slate-400">Spotpris just nu</p><p className="mt-1 text-xl font-semibold">{currentSpotOre == null ? "Saknas" : `${formatNumber(currentSpotOre / 100, 2)} kr/kWh`}</p></div>
               <div className="rounded-xl bg-slate-950/60 p-3"><p className="text-xs text-slate-400">Effekt under en timme¹</p><p className="mt-1 text-xl font-semibold">{currentSpotOre == null ? "Saknas" : `${formatNumber(totalWatts / 1000 * currentSpotOre / 100,2)} kr`}</p></div>
             </div>
             <p className="text-[11px] text-slate-400">¹ Räkneexempel: nuvarande effekt antas vara konstant i en timme och aktuellt spotpris oförändrat. Exklusive moms, elskatt, nätavgifter och påslag.</p>
@@ -983,7 +961,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
                   <button type="button" onClick={() => setSelectedId(device.id)} aria-pressed={isSelected} className="flex w-full items-center justify-between gap-2 text-left"><span className="min-w-0 truncate font-semibold">{device.name}</span><span className="shrink-0 text-xs text-blue-200">{isSelected ? "Vald" : "Visa kontroller"}</span></button>
                   <p className="mt-1 text-xs text-slate-400">{isPowerOnly ? "Effektmätare" : "Energimätare"} · Demo</p>
                   <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-lg bg-slate-950/50 p-3"><p className="text-xs text-slate-400">Aktuell effekt</p><p className="mt-1 text-xl font-semibold">{formatNumber(state.watts)} W</p></div><div className="rounded-lg bg-slate-950/50 p-3"><p className="text-xs text-slate-400">Registrerad energi</p><p className="mt-1 text-xl font-semibold">{formatNumber(state.kwh,2)} kWh</p></div></div>
-                  <div className="mt-3 rounded-lg border border-blue-400/15 bg-blue-400/5 p-3"><p className="text-xs text-slate-300">Uppskattad spotpriskostnad för registrerad energi</p><p className="mt-1 text-lg font-semibold text-blue-200">{cost === null ? "Elpris saknas" : `${formatNumber(cost,2)} kr`}</p><p className="mt-1 text-[11px] text-slate-400">{spot === null || spot === undefined ? "Aktuellt spotpris är inte tillgängligt." : `${formatNumber(spot,1)} öre/kWh · SE3 · enbart spotpris`}</p><p className="mt-1 text-[11px] text-slate-400">Inte en faktisk fakturakostnad eller historisk avräkning.</p></div>
+                  <div className="mt-3 rounded-lg border border-blue-400/15 bg-blue-400/5 p-3"><p className="text-xs text-slate-300">Uppskattad spotpriskostnad för registrerad energi</p><p className="mt-1 text-lg font-semibold text-blue-200">{cost === null ? "Elpris saknas" : `${formatNumber(cost,2)} kr`}</p><p className="mt-1 text-[11px] text-slate-400">{spot === null || spot === undefined ? "Aktuellt spotpris är inte tillgängligt." : `${formatNumber(spot / 100, 2)} kr/kWh · SE3 · enbart spotpris`}</p><p className="mt-1 text-[11px] text-slate-400">Inte en faktisk fakturakostnad eller historisk avräkning.</p></div>
                   {isSelected && <div className="mt-4 space-y-4 border-t border-white/10 pt-4"><p className="text-sm font-semibold">Simulera mätvärden</p>
                     <label className="block text-xs text-slate-300">Effekt (W)<input type="number" min="0" max="100000" step="10" value={state.watts} onChange={event => { const v=event.currentTarget.valueAsNumber; if (Number.isFinite(v)) changeElectric(device.id,{watts:v}); }} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5"/></label>
                     <label className="block text-xs text-slate-300">Energi (kWh)<input type="number" min="0" max="10000000" step="0.1" value={state.kwh} onChange={event => { const v=event.currentTarget.valueAsNumber; if (Number.isFinite(v)) changeElectric(device.id,{kwh:v}); }} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5"/></label>
@@ -1108,7 +1086,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
           <div className="mt-4 grid grid-cols-1 gap-2">
             <div className="rounded-xl border border-white/10 bg-slate-950/35 p-3">
               <div className="flex items-center gap-1.5 text-xs text-slate-400"><Zap size={14} /> Aktuellt elpris</div>
-              {overview?.electricity ? <><p className="mt-2 text-2xl font-semibold text-amber-100">{overview.electricity.currentOrePerKwh === null ? "Saknas" : `${formatNumber(overview.electricity.currentOrePerKwh, 1)} öre/kWh`}</p><p className="mt-1 text-[11px] text-slate-400">Spotpris {overview.electricity.area}, exkl. skatt, nätavgift och påslag</p><p className="mt-2 text-xs text-slate-300">Dagens snitt: {formatNumber(overview.electricity.averageOrePerKwh, 1)} öre/kWh</p>{overview.electricity.hours.length > 0 && <div className="mt-3 space-y-1 border-t border-white/10 pt-2">{overview.electricity.hours.map((hour, index) => <div key={`${hour.time}-${index}`} className="flex justify-between text-xs"><span className="text-slate-400">{hour.time}</span><span>{formatNumber(hour.orePerKwh, 1)} öre</span></div>)}</div>}</> : <p className="mt-3 text-xs text-slate-300">{overviewLoading ? "Hämtar elpris…" : overview?.errors.electricity ?? (overviewError ? "Kunde inte nå datatjänsten." : "Elpris saknas.")}</p>}
+              {overview?.electricity ? <><p className="mt-2 text-2xl font-semibold text-amber-100">{overview.electricity.currentOrePerKwh === null ? "Saknas" : `${formatNumber(overview.electricity.currentOrePerKwh / 100, 2)} kr/kWh`}</p><p className="mt-1 text-[11px] text-slate-400">Spotpris {overview.electricity.area}, exkl. skatt, nätavgift och påslag</p><p className="mt-2 text-xs text-slate-300">Dagens snitt: {formatNumber(overview.electricity.averageOrePerKwh / 100, 2)} kr/kWh</p>{overview.electricity.hours.length > 0 && <div className="mt-3 space-y-1 border-t border-white/10 pt-2">{overview.electricity.hours.map((hour, index) => <div key={`${hour.time}-${index}`} className="flex justify-between text-xs"><span className="text-slate-400">{hour.time}</span><span>{formatNumber(hour.orePerKwh / 100, 2)} kr/kWh</span></div>)}</div>}</> : <p className="mt-3 text-xs text-slate-300">{overviewLoading ? "Hämtar elpris…" : overview?.errors.electricity ?? (overviewError ? "Kunde inte nå datatjänsten." : "Elpris saknas.")}</p>}
             </div>
             <div className="rounded-xl border border-white/10 bg-slate-950/35 p-3">
               <div className="flex items-center gap-1.5 text-xs text-slate-400"><Activity size={14} /> Elförbrukning</div>

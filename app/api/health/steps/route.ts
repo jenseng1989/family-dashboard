@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
   // Datum beräknas av telefonen i dess lokala tidszon. Tillåt två dagars eftersläpning.
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" });
   const diff = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${input.date}T00:00:00Z`)) / 86400000;
-  if (diff < -1 || diff > 2) return fail("Datum ligger utanför synkroniseringsfönstret.", 400);
+  if (input.historical === true ? (diff < 1 || input.date < "2010-01-01") : (diff < -1 || diff > 2)) return fail("Datum ligger utanför synkroniseringsfönstret.", 400);
   try {
     const db = getResorSupabase();
     const member = await db.from("family_members").select("id,is_active").eq("id", memberId).maybeSingle();
