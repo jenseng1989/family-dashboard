@@ -1,6 +1,6 @@
 "use client";
 
-import { Target, CalendarDays, Clock3, RefreshCw, Footprints, Settings, ChevronLeft, ChevronRight } from "lucide-react";
+import { Target, CalendarDays, Clock3, RefreshCw, Footprints, Settings, ChevronLeft, ChevronRight, Trophy } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getFamilyMembersFromDatabase } from "@/lib/family-db";
 
@@ -25,6 +25,56 @@ function weekday(iso: string): string {
 function formatSync(value: string): string {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? "Okänd" : d.toLocaleString("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Stockholm" });
+}
+
+function ActivityAnalysis({ entries, year, today }: { entries: StepDay[]; year: number; today: string }) {
+  const [month, setMonth] = useState<number | null>(null);
+  const sorted = [...entries].sort((a,b) => a.date.localeCompare(b.date));
+  const sum = (rows: StepDay[]) => rows.reduce((s,d) => s+d.steps,0);
+  const avg = (rows: StepDay[]) => rows.length ? Math.round(sum(rows)/rows.length) : null;
+  const fmt = (n: number | null) => n === null ? '–' : numberFormat.format(n);
+  const monthName = (m: number, short = false) => new Date(Date.UTC(year,m,1)).toLocaleDateString('sv-SE',{month:short?'short':'long',timeZone:'UTC'});
+  const weekdayIndex = (d: StepDay) => (new Date(`${d.date}T12:00:00Z`).getUTCDay()+6)%7;
+  const months = Array.from({length:12},(_,m)=>({m,rows:sorted.filter(d=>Number(d.date.slice(5,7))===m+1)})).map(m=>({...m,total:sum(m.rows)}));
+  const weekdays = ['Måndag','Tisdag','Onsdag','Torsdag','Fredag','Lördag','Söndag'].map((name,i)=>({name,value:avg(sorted.filter(d=>weekdayIndex(d)===i))}));
+  const bestMonth = months.filter(m=>m.rows.length).sort((a,b)=>b.total-a.total)[0];
+  const bestWeekday = weekdays.filter(d=>d.value!==null).sort((a,b)=>(b.value??0)-(a.value??0))[0];
+  const bestDay = [...sorted].sort((a,b)=>b.steps-a.steps)[0];
+  const weeks = new Map<string,StepDay[]>();
+  for(const d of sorted){ const monday=dayOffset(d.date,-weekdayIndex(d)); weeks.set(monday,[...(weeks.get(monday)??[]),d]); }
+  // Only fully recorded Monday–Sunday weeks within the selected year qualify.
+  const bestWeek = [...weeks.entries()].filter(([start,rows])=>rows.length===7 && start.startsWith(`${year}-`) && dayOffset(start,6).startsWith(`${year}-`) && dayOffset(start,6)<today).sort((a,b)=>sum(b[1])-sum(a[1]))[0];
+  let streak=0, longest=0, previous='', start='', bestStart='', bestEnd='';
+  for(const d of sorted){
+    if(d.steps>=GOAL){ if(!previous || dayOffset(previous,1)!==d.date || !streak){streak=0;start=d.date;} streak++; if(streak>longest){longest=streak;bestStart=start;bestEnd=d.date;} } else streak=0;
+    previous=d.date;
+  }
+  const maxMonth=Math.max(1,...months.map(m=>m.total));
+  const maxWeekday=Math.max(1,...weekdays.map(d=>d.value??0));
+  const selected=month===null?null:months[month];
+  const cards=[['Aktivaste månaden',bestMonth?monthName(bestMonth.m):'–',bestMonth?`${fmt(bestMonth.total)} steg`:'Ingen data'],['Aktivaste veckodagen',bestWeekday?.name??'–',bestWeekday?`${fmt(bestWeekday.value)} steg/dag`:'Ingen data'],['Vardagar',fmt(avg(sorted.filter(d=>weekdayIndex(d)<5))),'Steg per registrerad dag'],['Helger',fmt(avg(sorted.filter(d=>weekdayIndex(d)>=5))),'Steg per registrerad dag']];
+  const records=[['Bästa dagen',bestDay?fmt(bestDay.steps):'–',bestDay?.date??'Ingen data'],['Bästa veckan',bestWeek?fmt(sum(bestWeek[1])):'–',bestWeek?`${bestWeek[0]} – ${dayOffset(bestWeek[0],6)}`:'Ingen komplett avslutad vecka'],['Bästa månaden',bestMonth?fmt(bestMonth.total):'–',bestMonth?`${monthName(bestMonth.m)} · ${bestMonth.rows.length} dagar med data`:'Ingen data'],['Längsta målsvit',longest?`${longest} dagar`:'–',longest?`${bestStart} – ${bestEnd}`:'Ingen uppnådd målsvit']];
+  return <div className="space-y-5">
+    <div className="rounded-3xl border border-white/10 bg-[#15263d] p-5 sm:p-6 space-y-5">
+      <h2 className="flex items-center gap-2 font-semibold"><CalendarDays size={19} className="text-emerald-300"/> Aktivitetsanalys {year}</h2>
+      <p className="text-xs text-slate-400">Totalt antal steg per månad · välj en månad för detaljer</p>
+      <div className="overflow-x-auto"><div className="grid min-w-[480px] grid-cols-12 gap-2">
+        {months.map(m=><button type="button" key={m.m} onClick={()=>setMonth(month===m.m?null:m.m)} aria-pressed={month===m.m} aria-label={`${monthName(m.m)}: ${m.rows.length?fmt(m.total)+' steg':'Ingen data'}`} className={`flex flex-col items-center gap-2 rounded-lg p-1 hover:bg-white/10 ${month===m.m?'ring-1 ring-emerald-300':''}`}>
+          <span className="text-[10px] tabular-nums text-slate-300">{m.rows.length?fmt(m.total):'–'}</span><span className="flex h-32 w-full items-end rounded bg-white/5"><span className={`w-full rounded-t ${bestMonth?.m===m.m?'bg-emerald-300':'bg-emerald-600'}`} style={{height:`${m.rows.length?Math.max(2,m.total/maxMonth*100):0}%`}}/></span><span className="text-xs capitalize text-slate-400">{monthName(m.m,true)}</span>
+        </button>)}
+      </div></div>
+      {selected && <div className="rounded-xl border border-emerald-400/30 p-4"><h3 className="font-semibold capitalize">{monthName(selected.m)}</h3><div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{[['Totalt',selected.rows.length?fmt(selected.total):'–'],['Dagligt snitt',fmt(avg(selected.rows))],['Måldagar',`${selected.rows.filter(d=>d.steps>=GOAL).length} av ${selected.rows.length}`],['Registrerade dagar',String(selected.rows.length)]].map(([label,value])=><div key={label}><p className="text-xs text-slate-400">{label}</p><p className="font-bold tabular-nums">{value}</p></div>)}</div></div>}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map(([label,value,detail])=><div key={label} className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">{label}</p><p className="mt-1 text-lg font-bold capitalize">{value}</p><p className="text-xs text-slate-400">{detail}</p></div>)}</div>
+      <h3 className="text-sm font-semibold">Genomsnitt per veckodag</h3>
+      <div className="space-y-3">{weekdays.map(d=><div key={d.name} className="flex items-center gap-3"><span className="w-16 shrink-0 text-xs text-slate-300">{d.name}</span><div className="h-3 flex-1 rounded bg-white/5"><div className={`h-full rounded ${d.name===bestWeekday?.name?'bg-emerald-300':'bg-emerald-600'}`} style={{width:`${(d.value??0)/maxWeekday*100}%`}}/></div><span className="w-16 text-right text-xs tabular-nums">{fmt(d.value)}</span></div>)}</div>
+      <p className="text-xs text-slate-400">Snitt baseras på registrerade dagar. Pågående och delvis registrerade månader kan ha lägre total än hela månader.</p>
+    </div>
+    <div className="rounded-3xl border border-white/10 bg-[#15263d] p-5 sm:p-6 space-y-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Trophy size={19} className="text-amber-300"/> Personliga rekord {year}</h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{records.map(([label,value,detail],i)=><div key={label} className="rounded-xl border border-amber-300/15 bg-white/5 p-4"><Trophy size={20} className="mb-3 text-amber-300"/><p className="text-xs text-slate-400">{label}</p><p className="mt-1 text-xl font-bold tabular-nums">{value}{i<3&&value!=='–'?<span className="ml-1 text-xs font-normal text-slate-400">steg</span>:null}</p><p className="mt-2 text-xs capitalize text-slate-400">{detail}</p></div>)}</div>
+      <p className="text-xs text-slate-400">Rekorden gäller valt år. Veckorekord kräver sju registrerade dagar i en avslutad kalendervecka inom året. Månadsrekord inkluderar delmånader. Saknade dagar bryter målsviten.</p>
+    </div>
+  </div>;
 }
 
 function ActivityCalendar({ person, today, refreshing }: { person: Person; today: string; refreshing: boolean }) {
@@ -79,6 +129,7 @@ function ActivityCalendar({ person, today, refreshing }: { person: Person; today
     setYear(next); setSelected(next === currentYear ? today : `${next}-01-01`);
   }
   return (
+    <>
     <div className="rounded-3xl border border-white/10 bg-[#15263d] p-5 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 font-semibold"><CalendarDays size={19} className="text-emerald-300"/> Mitt aktiva år</div>
@@ -125,6 +176,8 @@ function ActivityCalendar({ person, today, refreshing }: { person: Person; today
         <p className="text-xs text-slate-400">{entries.length} registrerade dagar. Snittet baseras endast på dagar med data. Framtida dagar visas nedtonade.</p>
       </>}
     </div>
+    {!loading && !refreshing && !error && <ActivityAnalysis key={year} entries={entries} year={year} today={today} />}
+    </>
   );
 }
 
