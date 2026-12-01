@@ -1,9 +1,12 @@
 "use client";
 
-import { Suspense, useEffect, useMemo } from "react";
-import { Canvas, useLoader, useThree } from "@react-three/fiber";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useLoader, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { Lightbulb, Plug, Thermometer, Droplets, PersonStanding, LockKeyhole, UnlockKeyhole, Tv, Speaker, DoorOpen, DoorClosed, Camera, ShieldAlert, Zap, Radio, CircleHelp, SlidersHorizontal } from "lucide-react";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { Box3, Mesh, Vector3, Spherical, PerspectiveCamera, MathUtils, Plane, Object3D, Material, ACESFilmicToneMapping, PCFShadowMap } from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { CanvasTexture, DoubleSide, OrthographicCamera, SRGBColorSpace, BufferAttribute } from "three";
 
@@ -70,6 +73,99 @@ function Part({ file, color, opacity, kind, top }: (typeof parts)[number] & { to
     <meshStandardMaterial color={top && kind === "wall" ? "#c5bfb3" : color} map={texture} transparent={opacity < 1} opacity={opacity} side={DoubleSide} roughness={kind === "glass" ? .18 : .85} depthWrite={opacity === 1} />
   </mesh>;
 }
+const wallNames = [...Array.from({length:6}, (_,i) => `Yttervägg 0${i+1}`), ...Array.from({length:7}, (_,i) => `Innervägg 0${i+1}`)];
+type WallMode = "auto" | "all" | "outer" | "inner" | "none" | "manual";
+const wallLinks: Record<string,string[]> = {"Yttervägg 01":["Dörr 01"],"Yttervägg 04":["Fönster 01","Fönster 02","Fönster 03"],"Yttervägg 05":["Dörr 05","Fönster 04","Fönster 05"],"Innervägg 03":["Dörr 02","Dörr 03"],"Innervägg 06":["Dörr 04"]};
+function KvilleModel({ top, mode, manual, onVisibility }: { top:boolean; mode:WallMode; manual:Record<string,boolean>; onVisibility:(value:Record<string,boolean>)=>void }) {
+  const gltf = useLoader(GLTFLoader, "/hemmet3d/kville7/kville.glb", loader => loader.setMeshoptDecoder(MeshoptDecoder));
+  const { gl, camera } = useThree();
+  const {model, entries, owned} = useMemo(() => {
+    const model = gltf.scene.clone(true);
+    const center = new Box3().setFromObject(model).getCenter(new Vector3());
+    const objects = new Map<string,Object3D>();
+    const pair = (source:Object3D, copy:Object3D) => {
+      const index = gltf.parser.associations.get(source)?.nodes;
+      if(index !== undefined) objects.set(gltf.parser.json.nodes[index].name,copy);
+      source.children.forEach((child,i)=>pair(child,copy.children[i]));
+    };
+    pair(gltf.scene,model);
+    model.position.x -= center.x; model.position.z -= center.z;
+    model.updateMatrixWorld(true);
+    const owned:Material[] = [];
+    const finishes = new Map<string,Object3D[]>();
+    const link = (wall:string, object?:Object3D) => { if(object) finishes.set(wall,[...(finishes.get(wall)||[]),object]); };
+    const mapping:Record<string,string> = {"Väggkakel – långvägg":"Yttervägg 06","Väggkakel – tvättvägg":"Innervägg 04","Väggkakel – duschvägg":"Innervägg 05","Väggkakel – dörrens vänstra sida":"Innervägg 06","Väggkakel – ovanför vänster foder":"Innervägg 06","Väggkakel – ovanför dörröppningen":"Innervägg 06"};
+    for(const [name,object] of objects) { if(mapping[name]) link(mapping[name],object); if(name.startsWith("Lång kakelyta –")) link("Yttervägg 06",object); if(name.startsWith("Kort kakelyta –")) link("Innervägg 05",object); }
+    const shared = objects.get("Väggkakel – dörrens högra sida");
+    if(shared?.parent) {
+      const other = shared.clone(true); shared.parent.add(other);
+      const boundary = -8.281-center.z;
+      const clip = (object:Object3D, sign:number) => object.traverse(mesh=>{ if(!(mesh instanceof Mesh)) return; const make=(material:Material)=>{const copy=material.clone(); copy.clippingPlanes=[new Plane(new Vector3(0,0,sign),-sign*boundary)]; owned.push(copy); return copy;}; mesh.material=Array.isArray(mesh.material)?mesh.material.map(make):make(mesh.material); });
+      clip(shared,-1); clip(other,1); link("Innervägg 07",shared); link("Innervägg 06",other);
+    }
+    const entries = wallNames.flatMap(name=>{
+      const object=objects.get(name+":1")||objects.get(name); if(!object) return [];
+      const box=new Box3().setFromObject(object), mid=box.getCenter(new Vector3()), size=box.getSize(new Vector3());
+      const normal=new Vector3(); if(size.x>=size.z) normal.z=mid.z>=0?1:-1; else normal.x=mid.x>=0?1:-1;
+      const linked=[object,...(wallLinks[name]||[]).flatMap(n=>{const o=objects.get(n+":1")||objects.get(n);return o?[o]:[];}),...(finishes.get(name)||[])];
+      return [{name,mid,normal,linked,visible:true}];
+    });
+    model.traverse(object=>{if(object instanceof Mesh) object.raycast=()=>{};});
+    if(entries.length!==13) console.warn("Kville: hittade",entries.length,"av 13 väggar");
+    return {model,entries,owned};
+  },[gltf]);
+  useEffect(()=>{const previous=gl.localClippingEnabled;gl.localClippingEnabled=true;return()=>{gl.localClippingEnabled=previous;};},[gl]);
+  useEffect(()=>()=>{owned.forEach(material=>material.dispose());},[owned]);
+  useEffect(()=>{model.traverse(object=>{if(object instanceof Mesh){const materials=Array.isArray(object.material)?object.material:[object.material];object.castShadow=!top&&!materials.some(m=>m.transparent||m.opacity<1||m.clippingPlanes?.length);object.receiveShadow=!top;}});},[model,top]);
+  const last = useRef("");
+  useFrame(()=>{
+    const state:Record<string,boolean>={};
+    for(const entry of entries){const outer=entry.name.startsWith("Ytter");let visible=true;
+      if(mode==="manual") visible=manual[entry.name]??true;
+      else if(mode==="none") visible=false;
+      else if(mode==="outer") visible=!outer;
+      else if(mode==="inner") visible=outer;
+      else if(mode==="auto"&&!top&&outer){const x=camera.position.x-entry.mid.x,z=camera.position.z-entry.mid.z;const facing=(x*entry.normal.x+z*entry.normal.z)/Math.max(1e-6,Math.hypot(x,z));visible=!(facing>(entry.visible ? .12 : .04));}
+      entry.visible=visible;entry.linked.forEach(o=>{o.visible=visible;});state[entry.name]=visible;
+    }
+    const signature=JSON.stringify(state);if(signature!==last.current){last.current=signature;onVisibility(state);}
+  });
+  return <primitive object={model} dispose={null} />;
+}
+type LightingMode = "day" | "soft" | "evening";
+const lightingPresets = {
+  day: { ambient: 1.5, main: 3, fill: .65, color: "#fff4df", exposure: 1.05 },
+  soft: { ambient: 2.3, main: 1.4, fill: .8, color: "#ffffff", exposure: 1.05 },
+  evening: { ambient: .85, main: 2, fill: .4, color: "#ffc184", exposure: .95 },
+};
+function ModelLighting({ top, mode, shadows }: { top: boolean; mode: LightingMode; shadows: boolean }) {
+  const { gl, scene, invalidate } = useThree();
+  const preset = lightingPresets[mode];
+  const enabled = !top && shadows;
+  useEffect(() => {
+    gl.toneMapping = ACESFilmicToneMapping;
+    gl.toneMappingExposure = top ? 1 : preset.exposure;
+    gl.shadowMap.type = PCFShadowMap;
+    gl.shadowMap.enabled = enabled;
+    scene.traverse(object => {
+      if (object instanceof Mesh) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach(material => { material.needsUpdate = true; });
+      }
+    });
+    invalidate();
+  }, [gl, scene, invalidate, top, preset.exposure, enabled]);
+  if (top) return <>
+    <ambientLight intensity={1.35} />
+    <hemisphereLight args={["#fff5e5", "#8190a5", .65]} />
+    <directionalLight position={[6,14,7]} intensity={1.6} />
+  </>;
+  return <>
+    <hemisphereLight args={["#fff8ef", "#8292a6", preset.ambient]} />
+    <directionalLight position={[-8,14,7]} color={preset.color} intensity={preset.main} castShadow={enabled} shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={9} shadow-camera-bottom={-9} shadow-camera-near={.1} shadow-camera-far={65} shadow-bias={-.00015} shadow-normalBias={.015} shadow-radius={2} />
+    <directionalLight position={[8,7,-8]} color="#dce9ff" intensity={preset.fill} />
+  </>;
+}
 function FitTopCamera() {
   const { camera, size } = useThree();
   useEffect(() => {
@@ -85,6 +181,45 @@ function FitTopCamera() {
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
   }, [camera, size.width, size.height]);
+  return null;
+}
+const cameraViews = {
+  nw: [-1,.85,-1], ne: [1,.85,-1], sw: [-1,.85,1], se: [1,.85,1],
+  north: [0,0,-1], south: [0,0,1], east: [1,0,0], west: [-1,0,0],
+} as const;
+type CameraView = keyof typeof cameraViews;
+type CameraRequest = { view: CameraView; revision: number };
+function CameraController({ request }: { request: CameraRequest }) {
+  const { camera, controls, size } = useThree();
+  const orbit = controls as unknown as import("three/examples/jsm/controls/OrbitControls.js").OrbitControls | null;
+  const tween = useRef<{ elapsed: number; from: Spherical; to: Spherical; target: Vector3 } | null>(null);
+  useEffect(() => {
+    if (!orbit || !(camera instanceof PerspectiveCamera)) return;
+    const center = new Vector3(0, .8, 0);
+    const vertical = MathUtils.degToRad(camera.fov / 2);
+    const horizontal = Math.atan(Math.tan(vertical) * Math.max(.1, size.width / Math.max(1,size.height)));
+    const distance = Math.min(80, 8 / Math.sin(Math.min(vertical,horizontal)));
+    const direction = new Vector3(...cameraViews[request.view]).normalize();
+    const from = new Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
+    const to = new Spherical().setFromVector3(direction.multiplyScalar(distance));
+    to.theta = from.theta + Math.atan2(Math.sin(to.theta-from.theta), Math.cos(to.theta-from.theta));
+    tween.current = { elapsed: 0, from, to, target: orbit.target.clone() };
+    const cancel = () => { tween.current = null; };
+    orbit.addEventListener("start", cancel);
+    return () => { orbit.removeEventListener("start", cancel); tween.current = null; };
+  }, [camera, orbit, request, size.width, size.height]);
+  useFrame((_, delta) => {
+    const t = tween.current;
+    if (!t || !orbit) return;
+    t.elapsed += delta;
+    const progress = Math.min(1,t.elapsed/.45);
+    const e = progress*progress*(3-2*progress);
+    const spherical = new Spherical(MathUtils.lerp(t.from.radius,t.to.radius,e), MathUtils.lerp(t.from.phi,t.to.phi,e), MathUtils.lerp(t.from.theta,t.to.theta,e));
+    orbit.target.copy(t.target).lerp(new Vector3(0,.8,0),e);
+    camera.position.copy(new Vector3().setFromSpherical(spherical).add(orbit.target));
+    orbit.update();
+    if (progress === 1) tween.current = null;
+  });
   return null;
 }
 type ModelMediaState = { playing: boolean };
@@ -200,7 +335,7 @@ function DeviceMarker({ device, lights, securityStates, mediaStates, climateStat
   }, [icon, color, caption, selected, isLight, isOn, brightness, playing, active]);
   useEffect(() => () => { texture?.dispose(); }, [texture]);
   if (!texture) return null;
-  return <sprite position={[0,.44,0]} scale={[.85,.94,1]}
+  return <sprite renderOrder={100} position={[0,.44,0]} scale={[.85,.94,1]}
     onClick={event => { event.stopPropagation(); if (!disabled) onSelect(device.id); }}>
     <spriteMaterial map={texture} transparent depthTest={false} depthWrite={false} />
   </sprite>;
@@ -247,7 +382,7 @@ function RoomMarker({ room, selected, disabled, onSelect }: {
   }, [selected]);
   useEffect(() => () => { texture?.dispose(); }, [texture]);
   if (!texture) return null;
-  return <sprite position={[0, .49, 0]} scale={[.76, .84, 1]}
+  return <sprite renderOrder={100} position={[0, .49, 0]} scale={[.76, .84, 1]}
     onClick={event => { event.stopPropagation(); if (!disabled) onSelect?.(room.id); }}>
     <spriteMaterial map={texture} transparent depthTest={false} depthWrite={false} />
   </sprite>;
@@ -260,15 +395,50 @@ export default function ApartmentModel({ view, rooms, devices, lights, securityS
   selectedRoomId?: string | null; onSelectRoom?: (id: string) => void; placingRoom?: boolean; onPlaceRoom?: (x: number, z: number) => void; placingDevice?: boolean; onPlaceDevice?: (x: number, z: number) => void;
 }) {
   const top = view === "2d";
-  return <div className="h-[min(65svh,650px)] min-h-[320px] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#101b2d]">
-    <Canvas shadows={!top} key={`${view}-${reset}`} orthographic={top} camera={top ? { position: [0,22,.001], zoom: 1, near: .1, far: 100 } : { position: [12,15,17], fov: 48, near: .1, far: 100 }} gl={{ antialias: true }} onPointerMissed={() => { if (!placingRoom && !placingDevice) onClearSelection?.(); }}>
+  const [panel, setPanel] = useState<"camera" | "walls" | "light" | null>(null);
+  const panelClass = (active: boolean) => `min-h-10 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 ${active ? "border-sky-400/60 bg-sky-500/20 text-sky-100" : "border-white/15 bg-white/5 hover:bg-white/10"}`;
+  const [legacy, setLegacy] = useState(false);
+  const [lightingMode, setLightingMode] = useState<LightingMode>("day");
+  const [shadows, setShadows] = useState(true);
+  const [wallMode,setWallMode]=useState<WallMode>("auto");
+  const [manual,setManual]=useState<Record<string,boolean>>({});
+  const [visible,setVisible]=useState<Record<string,boolean>>({});
+  const wallLabels:Record<WallMode,string>={auto:"Automatiskt",all:"Alla",outer:"Dölj ytterväggar",inner:"Dölj innerväggar",none:"Dölj alla",manual:"Manuellt"};
+  const [cameraRequest, setCameraRequest] = useState<CameraRequest>({ view: "se", revision: 0 });
+  const cameraLabels: Record<CameraView,string> = { nw:"Iso NV",ne:"Iso NÖ",sw:"Iso SV",se:"Iso SÖ",north:"Norr",south:"Söder",east:"Öster",west:"Väster" };
+  return <div className="space-y-2">
+    <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3 text-xs text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><div className="font-semibold text-slate-100">{legacy ? "Tidigare STL-modell" : "Kville – SolidCraft V1.0"}</div><div className="mt-0.5 text-slate-400">{top ? "Planvy · 2D" : "Interaktiv modell · 3D"}</div></div>
+        <button type="button" className="rounded-lg border border-white/15 px-3 py-2 hover:bg-white/10" onClick={() => setLegacy(value => !value)}>{legacy ? "Visa nya modellen" : "Visa tidigare modell"}</button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!top && <button type="button" onClick={() => setPanel(panel === "camera" ? null : "camera")} aria-expanded={panel === "camera"} className={panelClass(panel === "camera")}>Kamera · {cameraLabels[cameraRequest.view]}</button>}
+        {!legacy && <button type="button" onClick={() => setPanel(panel === "walls" ? null : "walls")} aria-expanded={panel === "walls"} className={panelClass(panel === "walls")}>Väggar · {wallLabels[wallMode]}</button>}
+        {!top && <button type="button" onClick={() => setPanel(panel === "light" ? null : "light")} aria-expanded={panel === "light"} className={panelClass(panel === "light")}>Ljus · {lightingMode === "day" ? "Dagsljus" : lightingMode === "soft" ? "Studio" : "Kväll"}</button>}
+        {!top && <button type="button" className={panelClass(false)} onClick={() => setCameraRequest(previous => ({ ...previous, revision: previous.revision + 1 }))}>Återställ vy</button>}
+      </div>
+      {!top && panel === "camera" && <div className="mt-3 border-t border-white/10 pt-3">
+        <div className="mb-2 font-medium text-slate-200">Kameravinkel</div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{(Object.keys(cameraLabels) as CameraView[]).map(key => <button key={key} type="button" aria-pressed={cameraRequest.view === key} className={panelClass(cameraRequest.view === key)} onClick={() => setCameraRequest(previous => ({ view:key, revision:previous.revision+1 }))}>{cameraLabels[key]}</button>)}</div>
+        <p className="mt-2 text-slate-400">Väderstreck enligt modellens koordinater.</p>
+      </div>}
+      {!legacy && panel === "walls" && <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(Object.keys(wallLabels) as WallMode[]).map(mode => <button type="button" key={mode} aria-pressed={wallMode===mode} className={panelClass(wallMode===mode)} onClick={()=>{if(mode==="manual" && wallMode!=="manual")setManual({...visible});setWallMode(mode);}}>{wallLabels[mode]}</button>)}</div>
+        <details className="rounded-lg border border-white/10 p-2"><summary className="cursor-pointer py-1">Individuella väggar</summary><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{wallNames.map(name=><label key={name} className="flex min-h-9 items-center gap-2"><input type="checkbox" className="accent-sky-400" checked={wallMode==="manual"?(manual[name]??true):(visible[name]??true)} onChange={event=>{setManual({...visible,...(wallMode==="manual"?manual:{}),[name]:event.target.checked});setWallMode("manual");}}/>{name}</label>)}</div></details>
+      </div>}
+      {!top && panel === "light" && <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">{([ ["day","Dagsljus"], ["soft","Studioljus"], ["evening","Kvällsljus"] ] as const).map(([mode,label]) => <button key={mode} type="button" aria-pressed={lightingMode===mode} className={panelClass(lightingMode===mode)} onClick={()=>setLightingMode(mode)}>{label}</button>)}</div>
+        <label className="flex min-h-9 items-center gap-2"><input type="checkbox" className="accent-sky-400" checked={shadows} onChange={event => setShadows(event.target.checked)} /> Realtidsskuggor</label>
+      </div>}
+    </div>
+    <div className="h-[min(65svh,650px)] min-h-[320px] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#101b2d]">
+    <Canvas shadows={!top && shadows} key={`${view}-${reset}-${legacy}`} orthographic={top} camera={top ? { position: [0,22,.001], zoom: 1, near: .1, far: 100 } : { position: [12,15,17], fov: 48, near: .1, far: 100 }} gl={{ antialias: true }} onPointerMissed={() => { if (!placingRoom && !placingDevice) onClearSelection?.(); }}>
       {top && <FitTopCamera />}
       <color attach="background" args={["#101b2d"]} />
-      <ambientLight intensity={top ? 1.35 : .85} />
-      <hemisphereLight args={["#fff5e5", "#8190a5", .65]} />
-      <directionalLight position={[6,14,7]} intensity={top ? 1.6 : 2} castShadow={!top} shadow-mapSize-width={1024} shadow-mapSize-height={1024} shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={9} shadow-camera-bottom={-9} shadow-normalBias={.025} />
+      <ModelLighting top={top} mode={lightingMode} shadows={shadows} />
       <gridHelper args={[20,20,"#334155","#1e293b"]} position={[0,-.025,0]} />
-      <Suspense fallback={null}>{parts.map(part => <Part key={part.file} {...part} top={top} />)}</Suspense>
+      <Suspense fallback={null}>{legacy ? parts.map(part => <Part key={part.file} {...part} top={top} />) : <KvilleModel top={top} mode={wallMode} manual={manual} onVisibility={setVisible} />}</Suspense>
       {placingRoom && top && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0,.16,0]} onClick={event => { event.stopPropagation(); onPlaceRoom?.(event.point.x, event.point.z); }}>
         <planeGeometry args={[200,200]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
@@ -288,7 +458,9 @@ export default function ApartmentModel({ view, rooms, devices, lights, securityS
           <DeviceMarker device={device} lights={lights} securityStates={securityStates} mediaStates={mediaStates} climateStates={climateStates} electricStates={electricStates} selected={selected} disabled={!!(placingDevice || placingRoom)} onSelect={onSelect} />
         </group>;
       })}
-      <OrbitControls makeDefault target={[0,top ? 0 : .8,0]} enableDamping minDistance={3} maxDistance={35} maxPolarAngle={top ? .001 : Math.PI / 2.05} enableRotate={!top} />
+      <OrbitControls makeDefault target={[0,top ? 0 : .8,0]} enableDamping minDistance={3} maxDistance={top ? 35 : 80} minZoom={.25} maxZoom={12} maxPolarAngle={top ? .001 : Math.PI / 2} enableRotate={!top} />
+      {!top && <CameraController request={cameraRequest} />}
     </Canvas>
+    </div>
   </div>;
 }
