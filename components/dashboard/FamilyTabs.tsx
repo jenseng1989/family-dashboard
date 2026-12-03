@@ -37,7 +37,7 @@ export default function FamilyTabs({
   const [activeTab, setActiveTab] =
     useState<string>("shared");
 
-  const currentTab = selectedLabel === undefined ? activeTab : selectedLabel === "Gemensam" ? "shared" : (personTabs.find(tab => tab.label.toLocaleLowerCase("sv-SE").split(" ")[0] === selectedLabel.toLocaleLowerCase("sv-SE"))?.id ?? "shared");
+  const currentTab = selectedLabel === undefined ? activeTab : selectedLabel === "Gemensam" ? "shared" : (personTabs.find(tab => tab.id === selectedLabel)?.id ?? personTabs.find(tab => tab.label.toLocaleLowerCase("sv-SE") === selectedLabel.toLocaleLowerCase("sv-SE"))?.id ?? personTabs.find(tab => tab.label.toLocaleLowerCase("sv-SE").split(" ")[0] === selectedLabel.toLocaleLowerCase("sv-SE"))?.id ?? "shared");
   // Reset a removed selection before committing the next render.
   if (
     selectedLabel === undefined && activeTab !== "shared" &&
@@ -143,7 +143,7 @@ export default function FamilyTabs({
       </nav>}
 
       <div
-        key={activeTab}
+        key={currentTab}
         role="tabpanel"
         className="animate-[fadeIn_300ms_ease-out]"
       >

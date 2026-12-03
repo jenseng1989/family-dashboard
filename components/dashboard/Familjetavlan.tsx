@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, CalendarDays, Check, Compass, GraduationCap, Hourglass, RefreshCw, ShoppingCart, Users, Zap, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, CalendarDays, Check, GraduationCap, Hourglass, RefreshCw, ShoppingCart, Users, Zap, Plus, Trash2, Star } from "lucide-react";
+import { getWidgetSettings } from "@/lib/widget-settings";
 import { getFamilyMembersFromDatabase } from "@/lib/family-db";
 import { createUpcomingFamilyEvents, type FamilyEvent } from "@/lib/family";
 import { formatPrice, type ElectricityData } from "@/lib/electricity";
@@ -128,7 +129,49 @@ function ElectricityDayChart({ prices, now }: { prices: PricePoint[]; now: Date 
   );
 }
 
-export default function Familjetavlan({ embedded = false }: { embedded?: boolean }) {
+export default function Familjetavlan({ embedded = false, vardagVisible: suppliedVardagVisible }: { embedded?: boolean; vardagVisible?: boolean }) {
+  const [standaloneVardagVisible, setStandaloneVardagVisible] = useState(true);
+  const vardagVisible = suppliedVardagVisible ?? standaloneVardagVisible;
+  useEffect(() => {
+    if (suppliedVardagVisible !== undefined) return;
+    let cancelled = false;
+    const load = () => {
+      void getWidgetSettings().then(settings => {
+        if (!cancelled) setStandaloneVardagVisible(settings.find(s => s.widgetId === "vardag-overview")?.isVisible ?? true);
+      }).catch(() => { /* Behåll senaste kända synlighet. */ });
+    };
+    load();
+    window.addEventListener("widget-settings-changed", load);
+    return () => { cancelled = true; window.removeEventListener("widget-settings-changed", load); };
+  }, [suppliedVardagVisible]);
+  const [vardagBalances, setVardagBalances] = useState<{ name: string; balance: number }[] | null>(null);
+  const [vardagError, setVardagError] = useState(false);
+  useEffect(() => {
+    if (!vardagVisible) return;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const [response, members] = await Promise.all([
+          fetch("/api/vardag/accounts", { cache: "no-store", signal: controller.signal }),
+          getFamilyMembersFromDatabase(),
+        ]);
+        if (!response.ok) throw new Error("Poängsaldo kunde inte hämtas");
+        const data = await response.json() as { accounts: { memberId: string; enabled: boolean; balance: number }[] };
+        if (controller.signal.aborted) return;
+        setVardagBalances(members.filter(m => m.isActive && m.memberType === "child").flatMap(m => {
+          const account = data.accounts.find(a => a.memberId === m.id && a.enabled);
+          return account ? [{ name: m.displayName, balance: account.balance }] : [];
+        }));
+        setVardagError(false);
+      } catch {
+        if (!controller.signal.aborted) setVardagError(true);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60000);
+    window.addEventListener("focus", load);
+    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", load); };
+  }, [vardagVisible]);
   const [now, setNow] = useState<Date | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [monthOffset, setMonthOffset] = useState(0);
@@ -344,7 +387,6 @@ export default function Familjetavlan({ embedded = false }: { embedded?: boolean
   const links = [
     { label: "Inköp", sub: "Handlingslista och ekonomi", href: nav("home", "shopping"), icon: ShoppingCart, tone: "text-emerald-300" },
     { label: "Familjen", sub: "Familjens översikt", href: nav("family", "Gemensam"), icon: Users, tone: "text-violet-300" },
-    { label: "Utforska", sub: "Upptäck mer", href: nav("fun", "overview"), icon: Compass, tone: "text-amber-300" },
     { label: "Skola", sub: "Skolkalendern", href: nav("home", "school"), icon: GraduationCap, tone: "text-sky-300" },
   ];
 
@@ -397,7 +439,12 @@ export default function Familjetavlan({ embedded = false }: { embedded?: boolean
           </div>
         </section>
 
-        <section aria-label="Genvägar"><h2 className="mb-3 text-lg font-bold">Genvägar</h2><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{links.map(l => <DashboardLink key={l.label} href={l.href} className={`${card} group flex min-h-24 items-center gap-3 p-4 transition hover:border-sky-400/40 hover:bg-[#12354d]`}><l.icon className={`shrink-0 ${l.tone}`} size={27}/><span className="min-w-0 flex-1"><span className="block font-semibold">{l.label}</span><span className="mt-1 hidden text-xs text-slate-400 sm:block">{l.sub}</span></span><ArrowUpRight size={16} className="shrink-0 text-slate-400 group-hover:text-white"/></DashboardLink>)}</div></section>
+        <section aria-label="Genvägar"><h2 className="mb-3 text-lg font-bold">Genvägar</h2><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{links.map(l => <DashboardLink key={l.label} href={l.href} className={`${card} group flex min-h-24 items-center gap-3 p-4 transition hover:border-sky-400/40 hover:bg-[#12354d]`}><l.icon className={`shrink-0 ${l.tone}`} size={27}/><span className="min-w-0 flex-1"><span className="block font-semibold">{l.label}</span><span className="mt-1 hidden text-xs text-slate-400 sm:block">{l.sub}</span></span><ArrowUpRight size={16} className="shrink-0 text-slate-400 group-hover:text-white"/></DashboardLink>)}{vardagVisible && <DashboardLink href={nav("home", "vardag")} className={`${card} group flex min-h-24 min-w-0 items-center gap-3 p-4 transition hover:border-sky-400/40 hover:bg-[#12354d]`}>
+          <Star size={27} className="shrink-0 text-amber-300"/>
+          <span className="min-w-0 flex-1"><span className="block font-semibold">Vardag</span>
+          {vardagError ? <span className="block text-xs text-slate-400">Poäng ej tillgängliga</span> : vardagBalances === null ? <span className="block text-xs text-slate-400">Hämtar poäng…</span> : vardagBalances.length === 0 ? <span className="block text-xs text-slate-400">Inga aktiva poängkonton</span> : vardagBalances.map((child, i) => <span key={i} className="mt-1 block"><span className="block break-words text-[11px] font-medium text-slate-400">{child.name}</span><span className="block break-words text-xl font-bold leading-tight tabular-nums text-slate-100 sm:text-2xl">{child.balance.toLocaleString("sv-SE")} <span className="text-xs font-semibold">poäng</span></span></span>)}
+          </span><ArrowUpRight size={16} className="shrink-0 text-slate-400 group-hover:text-white"/>
+          </DashboardLink>}</div></section>
 
         <section aria-label="Familjens aktuella information" className="grid gap-3 lg:grid-cols-2">
           <DashboardLink href={nav("home", "shopping")} className={`${card} block p-5 transition hover:border-sky-400/40`}><h2 className="mb-4 flex items-center gap-2 text-lg font-semibold"><Zap size={21} className="text-cyan-300"/> Elpris just nu <ArrowUpRight size={16} className="ml-auto text-slate-400"/></h2><p className="text-4xl font-bold">{electricity?.currentPrice ? formatPrice(electricity.currentPrice.SEK_per_kWh) : "–"}<span className="ml-2 text-sm font-normal text-slate-300">kr/kWh</span></p><p className="mt-3 text-sm text-slate-300">Dagens snitt: {electricity ? formatPrice(electricity.averagePrice) : "–"} kr/kWh</p>{electricity?.prices?.length ? <ElectricityDayChart prices={electricity.prices} now={now}/> : null}</DashboardLink>

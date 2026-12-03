@@ -12,10 +12,14 @@ import {
   Settings,
   Users,
   HeartPulse,
+  Star,
 } from "lucide-react";
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { getFamilyMembersFromDatabase } from "@/lib/family-db";
+import type { FamilyMember } from "@/lib/family";
+import { getWidgetSettings } from "@/lib/widget-settings";
 import Familjetavlan from "@/components/dashboard/Familjetavlan";
 
 import {
@@ -44,7 +48,7 @@ function trackTabView(tabId: TabId): void {
 
 type DashboardTabsProps = {
   initialSettings: AppSettings;
-  startContent: Record<"everyday" | "home" | "shopping" | "school", ReactNode>;
+  startContent: Record<"everyday" | "home" | "shopping" | "school" | "vardag", ReactNode>;
   weatherContent: ReactNode;
 };
 
@@ -139,7 +143,7 @@ const SmarthemDashboard = dynamic(
 
 type Group = "home" | "family" | "fun" | "hemmet3d" | "health";
 type ChildId = string;
-const childMenus: Record<Group, {id: string; label: string; icon: ReactNode}[]> = {
+const staticChildMenus: Record<Group, {id: string; label: string; icon: ReactNode}[]> = {
   health: [
     {id:"Jens",label:"Jens",icon:<UserRound size={16}/>},
     {id:"Lenita",label:"Lenita",icon:<UserRound size={16}/>},
@@ -148,12 +152,10 @@ const childMenus: Record<Group, {id: string; label: string; icon: ReactNode}[]> 
     {id:"home",label:"Planering",icon:<Home size={16}/>},
     {id:"shopping",label:"Ekonomi",icon:<ShoppingCart size={16}/>},
     {id:"school",label:"Skola",icon:<GraduationCap size={16}/>},
+    {id:"vardag",label:"Vardag",icon:<Star size={16}/>},
   ],
   family: [
     {id:"Gemensam",label:"Gemensam",icon:<Users size={16}/>},
-    {id:"Jens",label:"Jens",icon:<UserRound size={16}/>},
-    {id:"Lenita",label:"Lenita",icon:<UserRound size={16}/>},
-    {id:"Signe",label:"Signe",icon:<Baby size={16}/>},
   ],
   fun: [
     {id:"overview",label:"Översikt",icon:<Compass size={16}/>},
@@ -190,6 +192,56 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
   const [activeTab,setActiveTab] = useState<TabId>(initialTab);
   const [childByGroup,setChildByGroup] = useState<Record<Group,string>>({home:"home",family:"Gemensam",fun:"overview",hemmet3d:"Översikt",health:"Jens"});
   const [expanded,setExpanded] = useState<Record<Group,boolean>>({home:initialTab === "home",family:initialTab === "family",fun:initialTab === "fun",hemmet3d:initialTab === "hemmet3d",health:initialTab === "health"});
+  const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
+  const [familyLoaded, setFamilyLoaded] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let sequence = 0;
+    const load = () => {
+      const request = ++sequence;
+      void getFamilyMembersFromDatabase(true).then(members => {
+        if (cancelled || request !== sequence) return;
+        setFamilyMembers(members.filter(member => member.isActive).sort((a,b) => a.sortOrder - b.sortOrder));
+        setFamilyLoaded(true);
+      }).catch(error => { if (!cancelled) console.error("Kunde inte hämta familjemenyn:", error); });
+    };
+    load();
+    window.addEventListener("family-data-changed", load);
+    window.addEventListener("focus", load);
+    return () => { cancelled = true; window.removeEventListener("family-data-changed", load); window.removeEventListener("focus", load); };
+  }, []);
+  const childMenus = {
+    ...staticChildMenus,
+    family: [...staticChildMenus.family, ...familyMembers.map(member => ({
+      id: member.id, label: member.displayName,
+      icon: member.memberType === "child" ? <Baby size={16}/> : <UserRound size={16}/>,
+    }))],
+  };
+  const resolveFamilyChild = (value: string) => {
+    if (value === "Gemensam") return value;
+    return familyMembers.find(member => member.id === value)?.id
+      ?? familyMembers.find(member => member.displayName.toLocaleLowerCase("sv-SE") === value.toLocaleLowerCase("sv-SE"))?.id
+      ?? familyMembers.find(member => member.displayName.toLocaleLowerCase("sv-SE").split(" ")[0] === value.toLocaleLowerCase("sv-SE"))?.id;
+  };
+  useEffect(() => {
+    if (!familyLoaded) return;
+    setChildByGroup(previous => {
+      const selected = resolveFamilyChild(previous.family) ?? "Gemensam";
+      return selected === previous.family ? previous : {...previous, family: selected};
+    });
+  }, [familyMembers, familyLoaded]);
+  const [vardagVisible, setVardagVisible] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      void getWidgetSettings().then(settings => {
+        if (!cancelled) setVardagVisible(settings.find(s => s.widgetId === "vardag-overview")?.isVisible ?? true);
+      }).catch(() => { /* Behåll senaste kända synlighet. */ });
+    };
+    load();
+    window.addEventListener("widget-settings-changed", load);
+    return () => { cancelled = true; window.removeEventListener("widget-settings-changed", load); };
+  }, []);
   const [mobileOpen,setMobileOpen] = useState(false);
   const [desktopCollapsed,setDesktopCollapsed] = useState(false);
   useEffect(() => {
@@ -247,7 +299,7 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
     if (target.id === "hemmet3d" && !initialSettings.showHemmet3DTab) return;
     const child = params.get("child");
     setActiveTab(target.id);
-    if (child && isGroup(target.id) && childMenus[target.id].some(item => item.id === child)) {
+    if (child && isGroup(target.id) && (target.id === "family" || childMenus[target.id].some(item => item.id === child))) {
       setChildByGroup(prev => ({ ...prev, [target.id as Group]: child }));
     }
     if (isGroup(target.id)) setExpanded(prev => ({ ...prev, [target.id as Group]: true }));
@@ -259,8 +311,9 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
   const navigate = (tab:TabId,child?:string) => {
     if(tab !== activeTab) trackTabView(tab);
     setActiveTab(tab);
-    if(child && isGroup(tab) && childMenus[tab].some(item => item.id === child)) {
-      setChildByGroup(prev => ({...prev, [tab]: child}));
+    if(child && isGroup(tab) && (tab === "family" || childMenus[tab].some(item => item.id === child))) {
+      const selected = tab === "family" ? (resolveFamilyChild(child) ?? (familyLoaded ? "Gemensam" : child)) : child;
+      setChildByGroup(prev => ({...prev, [tab]: selected}));
     }
     if(isGroup(tab)) setExpanded(prev => ({...prev, [tab]: true}));
     setMobileOpen(false);
@@ -298,8 +351,9 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
   }, [activeTab, childByGroup, pendingAnchor]);
   const content = ():ReactNode => {
     switch(activeTab) {
-      case "today": return <Familjetavlan embedded />;
-      case "home": return startContent[childByGroup.home as "home" | "shopping" | "school"] ?? startContent.home;
+      case "today": return <Familjetavlan embedded vardagVisible={vardagVisible} />;
+      case "home": if (childByGroup.home === "vardag" && !vardagVisible) return startContent.home;
+        return startContent[childByGroup.home as "home" | "shopping" | "school" | "vardag"] ?? startContent.home;
       case "weather": return weatherContent;
       case "family": return <FamilyDashboardTab selectedLabel={childByGroup.family}/>;
       case "health": return <HealthDashboardTab selectedLabel={childByGroup.health as "Jens" | "Lenita"}/>;
@@ -324,7 +378,7 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
           {item.icon}<span className={desktopCollapsed ? "lg:hidden flex-1" : "flex-1"}>{item.label}</span>{group&&<span className={desktopCollapsed ? "lg:hidden" : ""}>{expanded[item.id as Group]?<ChevronDown size={16}/>:<ChevronRight size={16}/>}</span>}
         </button>
         {group&&expanded[item.id as Group]&&<div className={`${desktopCollapsed ? "lg:hidden " : ""}ml-5 border-l border-cyan-300/20 py-1 pl-3 space-y-0.5`}>
-          {childMenus[item.id as Group].map(child=><button type="button" key={child.id}
+          {childMenus[item.id as Group].filter(child => child.id !== "vardag" || vardagVisible).map(child=><button type="button" key={child.id}
             aria-current={isActive&&childByGroup[item.id as Group]===child.id?"page":undefined}
             onClick={()=>navigate(item.id,child.id)}
             className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition ${isActive&&childByGroup[item.id as Group]===child.id?"bg-cyan-600/25 text-cyan-100":"text-slate-400 hover:bg-white/10 hover:text-white"}`}>
@@ -346,7 +400,7 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
         <button ref={mobileMenuButtonRef} type="button" aria-label="Öppna meny" aria-controls="dashboard-mobile-navigation" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(true)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-800 text-slate-100 transition hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"><Menu size={22}/></button>
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">Du är här</p>
-          <p className="truncate text-sm font-bold text-slate-100">{topMenus.find(item=>item.id===activeTab)?.label}{isGroup(activeTab)?` / ${childMenus[activeTab].find(c=>c.id===childByGroup[activeTab])?.label??""}`:""}</p>
+          <p className="truncate text-sm font-bold text-slate-100">{topMenus.find(item=>item.id===activeTab)?.label}{isGroup(activeTab)?` / ${childMenus[activeTab].find(c=>c.id===(activeTab === "home" && childByGroup.home === "vardag" && !vardagVisible ? "home" : childByGroup[activeTab]))?.label??""}`:""}</p>
         </div>
       </div>
       <div key={`${activeTab}-${isGroup(activeTab)?childByGroup[activeTab]:""}`} className="min-w-0 w-full animate-[fadeIn_250ms_ease-out]">{content()}</div>

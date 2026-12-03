@@ -31,6 +31,7 @@ import {
   Wind,
   CheckCircle2,
   Lightbulb,
+  Star,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -155,6 +156,12 @@ export const widgetGroups: WidgetGroup[] = [
         dashboardClassName: "col-span-12 min-w-0",
       },
     ],
+  },
+  {
+    key: "start-vardag",
+    title: "Hemmet · Vardag",
+    icon: Star,
+    widgets: [{ id: "vardag-overview", name: "Vardag", description: "Visar underfliken Vardag och familjens poängöversikt.", icon: Star, defaultSize: "full", dashboardClassName: "col-span-12 min-w-0" }],
   },
   {
     key: "weather",

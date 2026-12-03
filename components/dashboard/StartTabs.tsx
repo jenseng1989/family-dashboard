@@ -20,7 +20,8 @@ type StartTabId =
   | "everyday"
   | "home"
   | "shopping"
-  | "school";
+  | "school"
+  | "vardag";
 
 type StartTabsProps = {
   everydayContent: ReactNode;
@@ -104,6 +105,11 @@ const StartShoppingTab = dynamic(
   }
 );
 
+const StartVardagTab = dynamic(
+  () => import("@/components/dashboard/tabs/StartVardagTab"),
+  { loading: () => <StartTabLoading label="Vardag" /> }
+);
+
 const StartSchoolTab = dynamic(
   () =>
     import(
@@ -139,6 +145,9 @@ export default function StartTabs({
 
       case "shopping":
         return <StartShoppingTab />;
+
+      case "vardag":
+        return <StartVardagTab />;
 
       case "school":
         return <StartSchoolTab />;

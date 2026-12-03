@@ -132,9 +132,9 @@ export async function POST(request: NextRequest) {
     }
     if (body.action === "delete") {
       if (!uuid(body.memberId)) return fail("Ogiltigt ID.");
-      const { data, error } = await db.from("family_members").delete().eq("id", body.memberId).eq("is_active", false).select("id");
+      const { data, error } = await db.rpc("family_delete_archived_member", { p_member_id: body.memberId });
       if (error) throw error;
-      if (!data?.length) return fail("Endast arkiverade personer får raderas permanent.", 400);
+      if (data !== true) return fail("Endast arkiverade personer får raderas permanent.", 400);
       return NextResponse.json({ success: true }, { headers: NO_STORE });
     }
     if (body.action === "move") {

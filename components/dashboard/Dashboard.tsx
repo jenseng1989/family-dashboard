@@ -52,7 +52,7 @@ export default function Dashboard({
     />
   );
 
-  const renderStartContent = (startTab: "everyday" | "home" | "shopping" | "school") => (
+  const renderStartContent = (startTab: "everyday" | "home" | "shopping" | "school" | "vardag") => (
     <div className="w-full min-w-0">
       <StartTabs selectedTab={startTab} hideNavigation
         everydayContent={
@@ -76,6 +76,7 @@ export default function Dashboard({
     home: renderStartContent("home"),
     shopping: renderStartContent("shopping"),
     school: renderStartContent("school"),
+    vardag: renderStartContent("vardag"),
   };
 
   return (
