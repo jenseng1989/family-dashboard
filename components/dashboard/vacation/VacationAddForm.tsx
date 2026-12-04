@@ -44,19 +44,9 @@ export default function VacationAddForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="mb-5 rounded-2xl border border-emerald-300/20 bg-emerald-400/10 p-4 sm:p-5"
+      className="space-y-3"
     >
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex-1">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-emerald-300">
-            Ny semesterdag
-          </p>
-
-          <h3 className="mt-1 text-xl font-bold text-white">
-            Lägg till en dag i planeringen
-          </h3>
-        </div>
-
         <label className="block w-full sm:w-56">
           <span className="mb-2 block text-sm font-medium text-slate-300">
             Datum

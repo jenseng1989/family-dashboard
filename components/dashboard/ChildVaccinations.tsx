@@ -1,5 +1,7 @@
 "use client";
 
+import DashboardDialog from "./DashboardDialog";
+
 import {
   CalendarClock,
   CalendarDays,
@@ -14,7 +16,6 @@ import {
   ShieldCheck,
   Syringe,
   Trash2,
-  X,
 } from "lucide-react";
 import {
   FormEvent,
@@ -141,6 +142,7 @@ export default function ChildVaccinations({
   const [notes, setNotes] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<Vaccination | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -338,11 +340,7 @@ export default function ChildVaccinations({
   async function removeVaccination(vaccination: Vaccination) {
     if (deletingId !== null) return;
 
-    const confirmed = window.confirm(
-      `Ta bort ${vaccination.vaccine_name} från ${displayName}s vaccinationslogg?`
-    );
 
-    if (!confirmed) return;
 
     setDeletingId(vaccination.id);
     setErrorMessage(null);
@@ -373,6 +371,7 @@ export default function ChildVaccinations({
       setFormOpen(false);
     }
 
+    setDeleteTarget(null);
     setDeletingId(null);
   }
 
@@ -444,7 +443,7 @@ export default function ChildVaccinations({
             <button
               type="button"
               disabled={deletingId !== null}
-              onClick={() => void removeVaccination(vaccination)}
+              onClick={() => (setErrorMessage(null), setDeleteTarget(vaccination))}
               aria-label={`Ta bort ${vaccination.vaccine_name}`}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:border-red-400/30 hover:bg-red-400/10 hover:text-red-300 disabled:cursor-wait disabled:opacity-50"
             >
@@ -660,35 +659,11 @@ export default function ChildVaccinations({
           </div>
 
           {formOpen && (
-            <form
+<DashboardDialog title={editingId ? "Redigera vaccination" : "Lägg till vaccination"} creating={!editingId} busy={isSaving} onClose={closeForm}>            <form
               onSubmit={handleSubmit}
-              className="mt-4 rounded-2xl border border-blue-300/15 bg-blue-400/[0.045] p-3.5 sm:p-4"
+              className="space-y-3"
             >
-              <div className="mb-4 flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-semibold text-white">
-                    {editingId
-                      ? "Redigera vaccination"
-                      : "Lägg till vaccination"}
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Datum i framtiden visas som planerad vaccination.
-                    När datumet passerat hamnar den automatiskt bland
-                    genomförda.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  disabled={isSaving}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:bg-white/10 hover:text-white"
-                  aria-label="Stäng formuläret"
-                >
-                  <X size={17} />
-                </button>
-              </div>
+              <p className="mb-4 text-sm text-slate-400">Datum i framtiden visas som planerad vaccination. När datumet passerat hamnar den automatiskt bland genomförda.</p>
 
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
@@ -777,7 +752,9 @@ export default function ChildVaccinations({
                     ? "Spara ändringar"
                     : "Spara vaccination"}
               </button>
-            </form>
+            {errorMessage && <p role="alert" className="text-sm text-red-300">{errorMessage}</p>}
+<button type="button" disabled={isSaving} onClick={closeForm} className="rounded-xl border border-white/15 px-4 py-2">Avbryt</button>
+</form></DashboardDialog>
           )}
 
           {upcomingVaccinations.length > 1 && (
@@ -878,6 +855,7 @@ export default function ChildVaccinations({
           </p>
         </>
       )}
-    </Card>
+    {deleteTarget !== null && <DashboardDialog title="Ta bort vaccination" confirming busy={deletingId !== null} onClose={() => {setDeleteTarget(null); setErrorMessage(null);}}><p>Vill du ta bort vaccinationen: {deleteTarget.vaccine_name}?</p>{errorMessage && <p role="alert" className="mt-3 text-red-300">{errorMessage}</p>}<div className="mt-4 flex gap-2"><button type="button" disabled={deletingId !== null} onClick={() => void removeVaccination(deleteTarget)} className="rounded-xl bg-red-900 px-4 py-2 text-red-100 disabled:opacity-40">Ta bort</button><button type="button" disabled={deletingId !== null} onClick={() => {setDeleteTarget(null);setErrorMessage(null);}} className="rounded-xl border border-white/15 px-4 py-2">Avbryt</button></div></DashboardDialog>}
+</Card>
   );
 }

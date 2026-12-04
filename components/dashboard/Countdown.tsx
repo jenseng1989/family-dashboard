@@ -16,6 +16,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import DashboardDialog from "./DashboardDialog";
 import Card from "@/components/ui/Card";
 
 
@@ -103,6 +104,9 @@ export default function Countdown() {
   const [events, setEvents] = useState<
     CountdownDatabaseRow[]
   >([]);
+  const [creating, setCreating] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<CountdownDatabaseRow | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -161,7 +165,7 @@ export default function Countdown() {
     }
 
     setIsSaving(true);
-    setErrorMessage(null);
+    setDialogError(null);
 
     let data: CountdownDatabaseRow;
     try {
@@ -173,7 +177,7 @@ export default function Countdown() {
       data = ((await response.json()) as { event: CountdownDatabaseRow }).event;
     } catch (error) {
       console.error("Kunde inte lägga till nedräkning:", error);
-      setErrorMessage("Nedräkningen kunde inte sparas.");
+      setDialogError("Nedräkningen kunde inte sparas.");
       setIsSaving(false);
       return;
     }
@@ -185,6 +189,7 @@ export default function Countdown() {
 
     setTitle("");
     setDate("");
+    setCreating(false);
     setIsSaving(false);
   }
 
@@ -194,14 +199,14 @@ export default function Countdown() {
     }
 
     setDeletingId(id);
-    setErrorMessage(null);
+    setDialogError(null);
 
     try {
       const response = await fetch(`/api/countdowns?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (error) {
       console.error("Kunde inte ta bort nedräkning:", error);
-      setErrorMessage("Nedräkningen kunde inte tas bort.");
+      setDialogError("Nedräkningen kunde inte tas bort.");
       setDeletingId(null);
       return;
     }
@@ -213,6 +218,7 @@ export default function Countdown() {
       )
     );
 
+    setPendingDelete(null);
     setDeletingId(null);
   }
 
@@ -221,9 +227,14 @@ export default function Countdown() {
       title="Nedräkningar"
       icon={<Clock3 size={28} />}
     >
+      <button type="button" onClick={() => { setTitle(""); setDate(""); setDialogError(null); setCreating(true); }} className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-950/60 px-4 py-2 text-sm font-semibold text-cyan-200 hover:bg-cyan-900/60">
+        <CalendarPlus size={19} /> Skapa nedräkning
+      </button>
+      {creating && (
+        <DashboardDialog title="Skapa nedräkning" creating busy={isSaving} onClose={() => setCreating(false)}>
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl border border-white/10 bg-white/5 p-4"
+        className="space-y-4"
       >
         <div className="grid gap-4">
           <label className="block">
@@ -243,7 +254,7 @@ export default function Countdown() {
             />
           </label>
 
-          <div className="grid gap-4 sm:grid-cols-[220px_1fr] sm:items-end">
+          <div className="grid gap-4 ">
             <label className="block">
               <span className="mb-2 block text-sm font-medium text-slate-300">
                 Datum
@@ -267,7 +278,7 @@ export default function Countdown() {
                 !date ||
                 isSaving
               }
-              className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-5 py-3 font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-cyan-700 px-5 py-3 font-semibold text-white transition hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {isSaving ? (
                 <LoaderCircle
@@ -278,11 +289,25 @@ export default function Countdown() {
                 <CalendarPlus size={19} />
               )}
 
-              {isSaving ? "Sparar…" : "Lägg till"}
+              {isSaving ? "Sparar…" : "Spara nedräkning"}
             </button>
           </div>
         </div>
+        {dialogError && <p role="alert" className="text-sm text-red-300">{dialogError}</p>}
+        <button type="button" disabled={isSaving} onClick={() => setCreating(false)} className="rounded-xl border border-white/15 px-4 py-2 hover:bg-white/10 disabled:opacity-40">Avbryt</button>
       </form>
+        </DashboardDialog>
+      )}
+      {pendingDelete && (
+        <DashboardDialog title="Ta bort nedräkning" confirming busy={deletingId !== null} onClose={() => setPendingDelete(null)}>
+          <p className="text-sm text-slate-300">Vill du ta bort nedräkningen <strong>{pendingDelete.title}</strong>?</p>
+          {dialogError && <p role="alert" className="mt-3 text-sm text-red-300">{dialogError}</p>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" disabled={deletingId !== null} onClick={() => void removeEvent(pendingDelete.id)} className="rounded-xl bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600 disabled:opacity-40">{deletingId ? "Tar bort…" : "Ta bort"}</button>
+            <button type="button" disabled={deletingId !== null} onClick={() => setPendingDelete(null)} className="rounded-xl border border-white/15 px-4 py-2 hover:bg-white/10 disabled:opacity-40">Avbryt</button>
+          </div>
+        </DashboardDialog>
+      )}
 
       {errorMessage && (
         <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -380,11 +405,7 @@ export default function Countdown() {
 
                       <button
                         type="button"
-                        onClick={() =>
-                          void removeEvent(
-                            countdownEvent.id
-                          )
-                        }
+                        onClick={() => { setDialogError(null); setPendingDelete(countdownEvent); }}
                         disabled={
                           deletingId !== null
                         }

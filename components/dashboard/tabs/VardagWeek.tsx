@@ -25,7 +25,7 @@ async function read(url:string) {
   if(!r.ok) throw new Error("Kunde inte hämta veckoschemat.");
   return r.json();
 }
-export default function VardagWeek({memberId,memberName,onPointsChanged,onOpenApprovals}:{memberId:string;memberName:string;onPointsChanged:()=>void;onOpenApprovals:()=>void}) {
+export default function VardagWeek({memberId,memberName,onPointsChanged}:{memberId:string;memberName:string;onPointsChanged:()=>void;onOpenApprovals:()=>void}) {
   const [current,setCurrent]=useState(monday);
   const [selectedWeek,setSelectedWeek]=useState<number | null>(null);
   const [items,setItems]=useState<Item[]>([]);
@@ -82,7 +82,7 @@ export default function VardagWeek({memberId,memberName,onPointsChanged,onOpenAp
     const record=loadedWeek===startDate?records.find(r=>r.assignment_id===t.id&&r.occurrence_key===key):undefined;
     const disabled=busy||loadedWeek!==startDate||offset!==0||!serverToday||!date||date>serverToday||!!(record&&record.status!=="pending");
     const status=record?.status==="pending"?"Inväntar godkännande":record?.status==="approved"?"Godkänd":record?.status==="rejected"?"Ej godkänd":"Ej genomförd";
-    return <span className="inline-flex flex-col items-center gap-1" title={status}><input type="checkbox" checked={!!record&&record.status!=="rejected"} disabled={disabled} aria-label={`${label}: ${status}`} onChange={e=>void toggle(t,date,e.target.checked)} className="h-5 w-5 accent-amber-400"/>{record&&<span className={record.status==="pending"?"text-amber-300 text-xs":record.status==="approved"?"text-emerald-300 text-xs":"text-red-300 text-xs"}>{record.status==="pending"?"⏳":record.status==="approved"?"✓":"✕"}</span>}</span>;
+    return <span className="inline-flex flex-col items-center gap-1" title={status}><input type="checkbox" checked={!!record&&record.status!=="rejected"} disabled={disabled} aria-label={`${label}: ${status}`} onChange={e=>void toggle(t,date,e.target.checked)} className={`h-5 w-5 ${record?.status==="approved"?"accent-emerald-400":"accent-amber-400"}`}/>{record&&<span className={record.status==="pending"?"text-amber-300 text-xs":record.status==="approved"?"text-emerald-300 text-xs":"text-red-300 text-xs"}>{record.status==="pending"?"⏳":record.status==="approved"?"✓":"✕"}</span>}</span>;
   }
   const approved=records.filter(r=>r.status==="approved").reduce((sum,r)=>sum+r.points,0);
   const daily=items.filter(x=>x.frequency==="daily"), weekly=items.filter(x=>x.frequency==="weekly"), bonus=items.filter(x=>x.frequency==="bonus");
@@ -100,7 +100,6 @@ export default function VardagWeek({memberId,memberName,onPointsChanged,onOpenAp
     {recordError&&<div role="alert" className="text-amber-300">{recordError} <button className={btn} onClick={()=>setRevision(n=>n+1)}>Försök igen</button></div>}
     {loadedWeek===startDate&&<p className="text-sm text-emerald-300">Godkända poäng denna vecka: {approved} p</p>}
     {loadedWeek===startDate&&<p className="text-sm text-amber-300">Inväntar godkännande: {records.filter(r=>r.status==="pending").reduce((sum,r)=>sum+r.points,0)} p</p>}
-    {loadedWeek===startDate&&records.some(r=>r.status==="pending")&&<div className="space-y-2"><h3 className="font-semibold">Aktiviteter att godkänna</h3>{records.filter(r=>r.status==="pending").map(r=><div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white/5 p-3"><div className="flex-1"><p>{r.task_title}</p><p className="text-xs text-amber-300">{r.completed_on} · +{r.points} p</p></div><button type="button" disabled={busy} className={btn+" text-emerald-300"} onClick={onOpenApprovals}>Öppna godkännanden</button></div>)}</div>}
     {offset<0 ? <div className="space-y-2"><h3 className="font-semibold">Historiska genomföranden</h3><p className="text-sm text-slate-400">Visar sparade namn, datum och poäng, även för borttagna aktiviteter. Ej registrerade uppdrag kan inte återskapas.</p>{loadedWeek!==startDate?<p>Hämtar historik…</p>:records.length===0?<p>Inga registrerade aktiviteter.</p>:[...records].sort((a,b)=>a.completed_on.localeCompare(b.completed_on)||a.task_title.localeCompare(b.task_title,"sv")).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white/5 p-3"><div className="flex-1"><p>{r.task_title}</p><p className="text-xs text-slate-400">{r.completed_on}</p></div><span className={r.status==="approved"?"text-emerald-300":r.status==="pending"?"text-amber-300":"text-red-300"}>{r.status==="approved"?"Godkänd":r.status==="pending"?"Väntar":"Nekad"} · {r.points} p</span></div>)}</div>:loading?<p role="status">Hämtar uppdrag…</p>:error?<div role="alert">Kunde inte hämta uppdrag. <button className={btn} onClick={()=>{setLoading(true);setRevision(n=>n+1);}}>Försök igen</button></div>:<>
       <div className="rounded-xl bg-white/5 p-3"><p className="text-sm text-slate-400">Möjliga ordinarie poäng</p><p className="text-2xl font-bold text-amber-300">{possible.toLocaleString("sv-SE")} p</p></div>
       {!items.length&&<p className="text-slate-400">Inga aktiva uppdrag. Tilldela aktiviteter i sysslobanken nedan.</p>}

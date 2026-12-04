@@ -1,7 +1,8 @@
 "use client";
+import DashboardDialog from "../DashboardDialog";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CalendarDays, Clock3, Edit3, LoaderCircle, Plus, Save, Trash2, X, Plane } from "lucide-react";
+import { CalendarDays, Clock3, Edit3, LoaderCircle, Plus, Save, Trash2, Plane } from "lucide-react";
 
 type TransportKind = "flight" | "train" | "ferry" | "bus" | "car" | "other";
 type Transport = {
@@ -114,7 +115,7 @@ export default function TransportSection({ tripId }: { tripId: string }) {
       {t.reference && <p className="mt-2 text-sm text-slate-300">Bokningsnummer: {t.reference}</p>}{t.cost_sek !== null && <p className="mt-2 text-sm text-slate-300">Kostnad: {t.cost_sek.toLocaleString("sv-SE")} kr</p>}{t.notes && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-400">{t.notes}</p>}
     </article>)}</div>}
     {error && !open && !deleteTarget && <p role="alert" className="mt-4 text-sm text-red-300">{error} <button type="button" onClick={() => void load()} className="underline">Försök igen</button></p>}
-    {open && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/80 p-3" role="dialog" aria-modal="true" aria-label={editingId ? "Redigera transport" : "Ny transport"}><form onSubmit={(e) => void save(e)} className="my-auto w-full max-w-xl space-y-3 rounded-3xl border border-white/15 bg-slate-900 p-5 shadow-2xl sm:p-7"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">{editingId ? "Redigera transport" : "Lägg till transport"}</h2><button type="button" onClick={() => setOpen(false)} aria-label="Stäng"><X size={20}/></button></div>
+    {open && <DashboardDialog title={editingId ? "Redigera transport" : "Lägg till transport"} creating={!editingId} busy={saving} onClose={()=>setOpen(false)}><form onSubmit={(e) => void save(e)} className="space-y-3">
       <label className="block space-y-1 text-sm">Typ<select className={field} value={draft.kind} onChange={e => change("kind", e.target.value as TransportKind)}>{kinds.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}</select></label>
       <div className="grid gap-3 sm:grid-cols-2"><label className="block space-y-1 text-sm">Bolag / operatör<input className={field} maxLength={120} value={draft.provider} onChange={e => change("provider", e.target.value)} placeholder="Exempel: SAS"/></label><label className="block space-y-1 text-sm">Bokningsnummer<input className={field} maxLength={120} value={draft.reference} onChange={e => change("reference", e.target.value)}/></label></div>
       <div className="grid gap-3 sm:grid-cols-2"><label className="block space-y-1 text-sm">Från<input className={field} maxLength={160} value={draft.departure_place} onChange={e => change("departure_place", e.target.value)} placeholder="Göteborg"/></label><label className="block space-y-1 text-sm">Till<input className={field} maxLength={160} value={draft.arrival_place} onChange={e => change("arrival_place", e.target.value)} placeholder="Köpenhamn"/></label></div>
@@ -122,8 +123,8 @@ export default function TransportSection({ tripId }: { tripId: string }) {
       <label className="block space-y-1 text-sm">Kostnad (SEK)<input type="number" min="0" step="0.01" className={field} value={draft.cost_sek} onChange={e => change("cost_sek", e.target.value)} placeholder="Valfritt"/></label>
       <label className="block space-y-1 text-sm">Anteckningar<textarea rows={3} maxLength={2000} className={field} value={draft.notes} onChange={e => change("notes", e.target.value)}/></label>
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-      <div className="flex justify-end gap-2"><button type="button" className={button} onClick={() => setOpen(false)}>Avbryt</button><button disabled={saving} type="submit" className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-sm font-semibold disabled:opacity-50"><Save size={16}/>{saving ? "Sparar…" : "Spara transport"}</button></div>
-    </form></div>}
-    {deleteTarget && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true" aria-label="Ta bort transport"><div className="w-full max-w-md rounded-3xl border border-white/15 bg-slate-900 p-6"><h2 className="text-xl font-bold">Ta bort transport?</h2><p className="mt-3 text-sm text-slate-300">Transporten tas bort permanent.</p>{error && <p className="mt-2 text-sm text-red-300">{error}</p>}<div className="mt-5 flex justify-end gap-2"><button type="button" className={button} onClick={() => setDeleteTarget(null)}>Avbryt</button><button type="button" disabled={saving} onClick={() => void remove()} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">{saving ? "Tar bort…" : "Ta bort"}</button></div></div></div>}
+      <div className="flex justify-end gap-2"><button type="button" disabled={saving} className={button} onClick={() => setOpen(false)}>Avbryt</button><button disabled={saving} type="submit" className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-sm font-semibold disabled:opacity-50"><Save size={16}/>{saving ? "Sparar…" : "Spara transport"}</button></div>
+    </form></DashboardDialog>}
+    {deleteTarget && <DashboardDialog title="Ta bort transport?" confirming busy={saving} onClose={()=>setDeleteTarget(null)}><p className="mt-3 text-sm text-slate-300">Transporten tas bort permanent.</p>{error && <p className="mt-2 text-sm text-red-300">{error}</p>}<div className="mt-5 flex justify-end gap-2"><button type="button" disabled={saving} className={button} onClick={() => setDeleteTarget(null)}>Avbryt</button><button type="button" disabled={saving} onClick={() => void remove()} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">{saving ? "Tar bort…" : "Ta bort"}</button></div></DashboardDialog>}
   </section>;
 }

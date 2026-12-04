@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 
+import DashboardDialog from "./DashboardDialog";
 import Card from "@/components/ui/Card";
 
 type PersonalCenterProps = {
@@ -70,6 +71,8 @@ export default function PersonalCenter({
   const [todos, setTodos] = useState<PersonalTodo[]>([]);
   const [notes, setNotes] = useState<PersonalNote[]>([]);
 
+  const [creatingNote, setCreatingNote] = useState(false);
+  const [noteToDelete, setNoteToDelete] = useState<PersonalNote | null>(null);
   const [newTask, setNewTask] = useState("");
 
   const [noteForm, setNoteForm] =
@@ -124,6 +127,11 @@ export default function PersonalCenter({
     useState(() => [displayName, memberId]);
   if (previousFetchPersonalCenterKey[0] !== displayName || previousFetchPersonalCenterKey[1] !== memberId) {
     setPreviousFetchPersonalCenterKey([displayName, memberId]);
+    setCreatingNote(false);
+    setNoteToDelete(null);
+    setEditingNoteId(null);
+    setNoteForm(EMPTY_NOTE_FORM);
+    setEditNoteForm(EMPTY_NOTE_FORM);
     setIsLoading(true);
     setErrorMessage(null);
   }
@@ -181,10 +189,18 @@ export default function PersonalCenter({
       const data = (await sendPersonalRequest("POST", { kind: "note", title, content })) as PersonalNote;
       setNotes((current) => [data, ...current]);
       setNoteForm(EMPTY_NOTE_FORM);
+      setCreatingNote(false);
     } catch (error) {
       console.error("Kunde inte lägga till personlig anteckning:", error);
       setErrorMessage("Anteckningen kunde inte sparas.");
     } finally { setIsSavingNote(false); }
+  }
+
+  function closeCreateNote() {
+    if (isSavingNote) return;
+    setCreatingNote(false);
+    setNoteForm(EMPTY_NOTE_FORM);
+    setErrorMessage(null);
   }
 
   function startEditingNote(note: PersonalNote) {
@@ -197,6 +213,7 @@ export default function PersonalCenter({
     if (isSavingNote) return;
     setEditingNoteId(null);
     setEditNoteForm(EMPTY_NOTE_FORM);
+    setErrorMessage(null);
   }
 
   async function saveEditedNote(event: FormEvent<HTMLFormElement>) {
@@ -229,6 +246,7 @@ export default function PersonalCenter({
     try {
       await sendPersonalRequest("DELETE", { kind: "note", id });
       setNotes((current) => current.filter((note) => note.id !== id));
+      setNoteToDelete(null);
       if (editingNoteId === id) {
         setEditingNoteId(null);
         setEditNoteForm(EMPTY_NOTE_FORM);
@@ -407,10 +425,13 @@ export default function PersonalCenter({
           title="Personliga anteckningar"
           icon={<NotebookPen size={28} />}
         >
+        <button type="button" onClick={() => { setNoteForm(EMPTY_NOTE_FORM); setErrorMessage(null); setCreatingNote(true); }} className="flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-3 font-semibold text-cyan-200 hover:bg-cyan-500/20"><Plus size={19}/> Skapa anteckning</button>
+        {creatingNote && <DashboardDialog title="Skapa anteckning" creating busy={isSavingNote} onClose={closeCreateNote}>
         <form
           onSubmit={addNote}
-          className="rounded-2xl border border-white/10 bg-white/5 p-3.5 sm:p-4"
+          className="grid gap-3"
         >
+          {errorMessage && <p role="alert" className="text-sm text-red-200">{errorMessage}</p>}
           <div className="grid gap-4">
             <label className="block">
               <span className="mb-2 block text-sm font-medium text-slate-300">
@@ -471,44 +492,22 @@ export default function PersonalCenter({
                 <Plus size={19} />
               )}
 
-              Lägg till anteckning
+              Spara anteckning
             </button>
+            <button type="button" disabled={isSavingNote} onClick={closeCreateNote} className="rounded-xl border border-white/10 px-4 py-2 text-slate-300 disabled:opacity-40">Avbryt</button>
           </div>
         </form>
+        </DashboardDialog>}
 
-        <div className="mt-4 sm:mt-5">
-          {notes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-6 text-center sm:p-8">
-              <FileText
-                size={36}
-                className="mx-auto text-blue-300"
-              />
-
-              <p className="mt-3 font-semibold text-white">
-                Inga anteckningar ännu
-              </p>
-
-              <p className="mt-1 text-sm text-slate-400">
-                Skapa den första personliga anteckningen.
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {notes.map((note) => {
-                const isEditing =
-                  editingNoteId === note.id;
-
-                const isDeleting =
-                  deletingNoteId === note.id;
-
-                if (isEditing) {
-                  return (
+        {editingNoteId && <DashboardDialog title="Redigera anteckning" busy={isSavingNote} onClose={cancelEditingNote}>
                     <form
-                      key={note.id}
+                      
                       onSubmit={saveEditedNote}
-                      className="rounded-2xl border border-blue-300/20 bg-blue-400/10 p-3.5 sm:p-4"
+                      className="grid gap-2"
                     >
-                      <input
+                      {errorMessage && <p role="alert" className="text-sm text-red-200">{errorMessage}</p>}
+                      <label className="text-sm text-slate-300" htmlFor="edit-note-title">Rubrik</label>
+                      <input id="edit-note-title"
                         type="text"
                         value={editNoteForm.title}
                         onChange={(event) =>
@@ -524,7 +523,8 @@ export default function PersonalCenter({
                         className="w-full rounded-xl border border-white/10 bg-slate-950/40 px-4 py-3 font-semibold text-white outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20"
                       />
 
-                      <textarea
+                      <label className="text-sm text-slate-300" htmlFor="edit-note-content">Anteckning</label>
+                      <textarea id="edit-note-content"
                         value={editNoteForm.content}
                         onChange={(event) =>
                           setEditNoteForm(
@@ -573,8 +573,36 @@ export default function PersonalCenter({
                         </button>
                       </div>
                     </form>
-                  );
-                }
+        </DashboardDialog>}
+        {noteToDelete && <DashboardDialog title="Ta bort anteckning" confirming busy={deletingNoteId !== null} onClose={() => { setNoteToDelete(null); setErrorMessage(null); }}>
+          <p className="break-words text-slate-300">Vill du ta bort anteckningen <strong>{noteToDelete.title}</strong>?</p>
+          {errorMessage && <p role="alert" className="mt-3 text-sm text-red-200">{errorMessage}</p>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" disabled={deletingNoteId !== null} onClick={() => void deleteNote(noteToDelete.id)} className="rounded-xl bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{deletingNoteId ? "Tar bort…" : "Ta bort"}</button>
+            <button type="button" disabled={deletingNoteId !== null} onClick={() => { setNoteToDelete(null); setErrorMessage(null); }} className="rounded-xl border border-white/10 px-4 py-2 disabled:opacity-40">Avbryt</button>
+          </div>
+        </DashboardDialog>}
+        <div className="mt-4 sm:mt-5">
+          {notes.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-6 text-center sm:p-8">
+              <FileText
+                size={36}
+                className="mx-auto text-blue-300"
+              />
+
+              <p className="mt-3 font-semibold text-white">
+                Inga anteckningar ännu
+              </p>
+
+              <p className="mt-1 text-sm text-slate-400">
+                Skapa den första personliga anteckningen.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {notes.map((note) => {
+                const isDeleting =
+                  deletingNoteId === note.id;
 
                 return (
                   <article
@@ -610,7 +638,7 @@ export default function PersonalCenter({
                         <button
                           type="button"
                           onClick={() =>
-                            void deleteNote(note.id)
+                            (setErrorMessage(null), setNoteToDelete(note))
                           }
                           disabled={
                             deletingNoteId !== null

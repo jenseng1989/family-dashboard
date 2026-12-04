@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import DashboardDialog from "@/components/dashboard/DashboardDialog";
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { Home, Lightbulb, Tv, Shield, Zap, Thermometer, Menu, RotateCcw, Box, Map as MapIcon, X, CloudSun, Activity, Settings, Plus, Pencil, Trash2, MapPin, Save, Speaker, Play, Pause, Square, Volume2, VolumeX, LockKeyhole, UnlockKeyhole, Search, WandSparkles, Bell, BellOff, AlertTriangle, Star, FolderPlus } from "lucide-react";
 import type { Device, LightState, Room } from "@/components/smarthem-preview/ApartmentModel";
@@ -259,6 +260,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [routineName, setRoutineName] = useState("");
   const [routineActions, setRoutineActions] = useState<RoutineAction[]>([]);
+  const [routineDeleteId, setRoutineDeleteId] = useState<string | null>(null);
   const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
   const [routineError, setRoutineError] = useState("");
   const [routineNotice, setRoutineNotice] = useState("");
@@ -293,6 +295,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
   const [confirmDeviceDeleteId, setConfirmDeviceDeleteId] = useState<string | null>(null);
   const [backupPreview, setBackupPreview] = useState<ReturnType<typeof parseSmarthemBackup> | null>(null);
   const [backupMessage, setBackupMessage] = useState("");
+  const [adminConfirm, setAdminConfirm] = useState<"alerts" | "history" | null>(null);
   async function selectBackupFile(event: ChangeEvent<HTMLInputElement>) {
     setBackupPreview(null); setBackupMessage("");
     const file = event.target.files?.[0];
@@ -306,10 +309,6 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
   }
   function restoreBackup() {
     if (!backupPreview) return;
-    const warning = backupPreview.legacy
-      ? "Detta är en begränsad Home Assistant-mappning. Nya enheter placeras vid koordinat 0,0. Befintliga rum och enheter ersätts. Fortsätta?"
-      : "Detta ersätter dina lokalt sparade Smarthem-uppgifter i den här webbläsaren. Fortsätta?";
-    if (!window.confirm(warning)) return;
     const previous = new Map<string, string | null>();
     try {
       for (const key of Object.keys(backupPreview.data)) previous.set(key, localStorage.getItem(key));
@@ -596,11 +595,6 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
     setConfirmDeviceDeleteId(null);
     setSelectedId(device?.id ?? null);
     setDeviceError("");
-    // Formuläret ligger ovanför enhetslistan. Flytta vyn dit när det öppnas.
-    window.setTimeout(() => {
-      document.getElementById("smarthem-device-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      document.getElementById("smarthem-device-name")?.focus({ preventScroll: true });
-    }, 50);
   }
   function saveDevice() {
     const name = deviceName.trim();
@@ -714,6 +708,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
   }
   const panel = "rounded-2xl border border-white/10 bg-slate-900/80 p-4 sm:p-6";
   return <div className={`${embedded ? "w-full min-w-0" : "min-h-screen lg:flex"} smarthem-mobile bg-[#0b1220] text-slate-100`}>
+    {adminConfirm && <DashboardDialog title={adminConfirm === "alerts" ? "Återställ kvitterade varningar" : "Rensa historik"} confirming busy={false} onClose={() => setAdminConfirm(null)}><div className="space-y-3 text-sm"><p>{adminConfirm === "alerts" ? "Vill du återställa kvitterade varningar? Aktiva varningar visas igen." : "Vill du radera den lokala demohistoriken? Detta går inte att ångra."}</p><div className="flex flex-wrap gap-2"><button type="button" onClick={() => { if (adminConfirm === "alerts") resetDismissedAlerts(); else { setSecurityEvents([]); try { localStorage.removeItem(SECURITY_EVENTS); } catch { /* Lokal lagring kan vara blockerad */ } } setAdminConfirm(null); }} className={adminConfirm === "history" ? "rounded-lg bg-rose-700 px-4 py-2" : "rounded-lg bg-cyan-700 px-4 py-2"}>{adminConfirm === "alerts" ? "Återställ" : "Rensa historik"}</button><button type="button" onClick={() => setAdminConfirm(null)} className="rounded-lg bg-slate-700 px-4 py-2">Avbryt</button></div></div></DashboardDialog>}
     {!embedded && mobileMenu && <button aria-label="Stäng meny" className="fixed inset-0 z-30 bg-black/70 lg:hidden" onClick={() => setMobileMenu(false)} />}
     {!embedded && <aside className={`fixed inset-y-0 left-0 z-40 w-60 border-r border-white/10 bg-[#111d30] p-4 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${mobileMenu ? "translate-x-0" : "-translate-x-full"}`}>
       <div className="mb-7 flex items-center justify-between px-2 pt-3"><div><div className="text-xl font-bold">Smarthem</div><div className="mt-1 text-[10px] font-semibold tracking-[.22em] text-cyan-300">KONTROLLCENTER</div></div><button className="lg:hidden" onClick={() => setMobileMenu(false)} aria-label="Stäng meny"><X size={20} /></button></div>
@@ -809,13 +804,15 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
                 <input type="file" accept=".json,application/json" onChange={selectBackupFile} className="sr-only" />
               </label>
             </div>
-            {backupPreview && <div className="space-y-2 rounded-lg border border-amber-300/30 bg-amber-400/5 p-3 text-sm">
+            {backupPreview && <DashboardDialog title="Importera säkerhetskopia" confirming busy={false} onClose={() => setBackupPreview(null)}><div className="space-y-3 text-sm">
               <p><strong>Förhandsgranskning:</strong> {backupPreview.rooms} rum och {backupPreview.devices} enheter.</p>
               <p className="text-xs text-amber-100">{backupPreview.hasPositions ? "Fullständig säkerhetskopia med enheternas positioner och övriga sparade inställningar." : "Begränsad Home Assistant-mappning: positioner saknas i filen. Befintliga positioner återanvänds där ID matchar, övriga enheter placeras vid 0,0. Andra inställningar återställs inte."}</p>
+              <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-amber-200">{backupPreview.legacy ? "Befintliga rum och enheter ersätts." : "Lokalt sparade Smarthem-uppgifter i filen ersätter motsvarande uppgifter i denna webbläsare."}</p>
+              {backupMessage && <p role="alert" className="text-rose-200">{backupMessage}</p>}
               <button type="button" onClick={restoreBackup} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500">Bekräfta och importera</button>
               <button type="button" onClick={() => setBackupPreview(null)} className="ml-2 rounded-lg border border-white/20 px-4 py-2 text-sm">Avbryt</button>
-            </div>}
-            {backupMessage && <p role="status" className="text-xs text-amber-200">{backupMessage}</p>}
+            </div></DashboardDialog>}
+            {!backupPreview && backupMessage && <p role="status" className="text-xs text-amber-200">{backupMessage}</p>}
           </section>
           <section className="mb-5 rounded-xl border border-amber-400/20 bg-slate-900/60 p-4" aria-label="Inställningar för varningar">
             <h3 className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={18} className="text-amber-300"/> Notiser och varningar</h3>
@@ -827,18 +824,19 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
               <label className="rounded-lg bg-slate-950/40 p-3 text-xs"><span className="flex items-center gap-2"><input type="checkbox" checked={alertSettings.hotEnabled} onChange={e=>updateAlertSettings({hotEnabled:e.target.checked})}/> Hög temperatur (°C)</span><input type="number" min="-30" max="60" step="0.5" value={alertSettings.maxTemperature} onChange={e=>updateAlertSettings({maxTemperature:Number(e.target.value)})} className="mt-2 w-full rounded-lg border border-white/15 bg-slate-800 p-2 text-sm"/></label>
               <label className="flex items-center gap-2 rounded-lg bg-slate-950/40 p-3 text-xs"><input type="checkbox" checked={alertSettings.securityEnabled} onChange={e=>updateAlertSettings({securityEnabled:e.target.checked})}/> Varna för upplåsta dörrlås</label>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3"><button type="button" onClick={resetDismissedAlerts} className="rounded-lg border border-white/15 px-3 py-2 text-xs">Återställ kvitterade varningar</button><span className="text-xs text-slate-400">{activeAlerts.length} aktiva · {visibleAlerts.length} okvitterade</span></div>
+            <div className="mt-4 flex flex-wrap items-center gap-3"><button type="button" onClick={() => setAdminConfirm("alerts")} className="rounded-lg border border-white/15 px-3 py-2 text-xs">Återställ kvitterade varningar</button><span className="text-xs text-slate-400">{activeAlerts.length} aktiva · {visibleAlerts.length} okvitterade</span></div>
           </section>
 
            <section className="space-y-4 rounded-xl border border-white/10 bg-slate-800/30 p-4">
              <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 font-semibold"><WandSparkles size={18} className="text-cyan-300"/> Smarta rutiner</h3><p className="mt-1 text-xs text-slate-400">Styr flera registrerade enheter samtidigt i demoläge.</p></div><button type="button" onClick={() => editRoutine()} className="flex items-center gap-2 rounded-lg bg-cyan-700 px-3 py-2 text-xs font-semibold"><Plus size={15}/> Ny rutin</button></div>
              {routineError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{routineError}</p>}
              {routineNotice && <p role="status" className="rounded-lg bg-cyan-500/10 p-3 text-xs text-cyan-200">{routineNotice}</p>}
-             {editingRoutineId && <div className="space-y-3 rounded-xl border border-cyan-400/30 bg-slate-900/70 p-3"><label className="block text-xs">Namn på rutin<input maxLength={80} value={routineName} onChange={e => setRoutineName(e.target.value)} placeholder="Exempel: God natt" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5"/></label>
+             {editingRoutineId && <DashboardDialog title={editingRoutineId === "new" ? "Ny rutin" : "Redigera rutin"} creating={editingRoutineId === "new"} busy={false} onClose={() => {setEditingRoutineId(null);setRoutineError("");}}><div className="space-y-3">{routineError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-sm text-rose-200">{routineError}</p>}<label className="block text-xs">Namn på rutin<input maxLength={80} value={routineName} onChange={e => setRoutineName(e.target.value)} placeholder="Exempel: God natt" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5"/></label>
                {routineActions.map((action,index) => { const device = devices.find(d => d.id === action.deviceId); const options = device ? allowedOperations(device.type) : []; return <div key={index} className="space-y-2 rounded-lg border border-white/10 p-3"><div className="flex gap-2"><select aria-label="Enhet" value={action.deviceId} onChange={e => { const d = devices.find(d => d.id === e.target.value); setRoutineActions(prev => prev.map((a,i) => i === index ? {deviceId:e.target.value,operation:allowedOperations(d?.type ?? "")[0] ?? "light_on"} : a)); }} className="min-w-0 flex-1 rounded-lg bg-slate-950 p-2 text-xs">{!device && <option value={action.deviceId}>Enhet saknas</option>}{devices.filter(d => allowedOperations(d.type).length).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select><button type="button" aria-label="Ta bort åtgärd" onClick={() => setRoutineActions(prev => prev.filter((_,i) => i !== index))} className="rounded-lg bg-rose-900/50 p-2"><Trash2 size={15}/></button></div><select aria-label="Åtgärd" value={action.operation} onChange={e => setRoutineActions(prev => prev.map((a,i) => i === index ? {...a,operation:e.target.value as RoutineAction["operation"]} : a))} className="w-full rounded-lg bg-slate-950 p-2 text-xs">{!options.includes(action.operation) && <option value={action.operation}>Ogiltig åtgärd</option>}{options.map(op => <option key={op} value={op}>{operationLabels[op]}</option>)}</select>{action.operation === "light_on" && <label className="block text-xs text-slate-300">Ljusstyrka: {action.brightness ?? 65} %<input type="range" min={1} max={100} value={action.brightness ?? 65} onChange={e => setRoutineActions(prev => prev.map((a,i) => i === index ? {...a,brightness:Number(e.target.value)} : a))} className="mt-2 w-full accent-cyan-400"/></label>}</div>; })}
-               <button type="button" disabled={!devices.some(d => allowedOperations(d.type).length)} onClick={() => { const d = devices.find(d => allowedOperations(d.type).length); if(d) setRoutineActions(prev => [...prev,{deviceId:d.id,operation:allowedOperations(d.type)[0]}]); }} className="rounded-lg border border-white/20 px-3 py-2 text-xs disabled:opacity-40"><Plus size={14} className="mr-1 inline"/> Lägg till åtgärd</button><div className="flex flex-wrap gap-2"><button type="button" onClick={persistRoutine} className="rounded-lg bg-cyan-700 px-4 py-2 text-xs font-semibold">Spara rutin</button><button type="button" onClick={() => {setEditingRoutineId(null);setRoutineError("");}} className="rounded-lg bg-slate-700 px-4 py-2 text-xs">Avbryt</button></div></div>}
+               <button type="button" disabled={!devices.some(d => allowedOperations(d.type).length)} onClick={() => { const d = devices.find(d => allowedOperations(d.type).length); if(d) setRoutineActions(prev => [...prev,{deviceId:d.id,operation:allowedOperations(d.type)[0]}]); }} className="rounded-lg border border-white/20 px-3 py-2 text-xs disabled:opacity-40"><Plus size={14} className="mr-1 inline"/> Lägg till åtgärd</button><div className="flex flex-wrap gap-2"><button type="button" onClick={persistRoutine} className="rounded-lg bg-cyan-700 px-4 py-2 text-xs font-semibold">Spara rutin</button><button type="button" onClick={() => {setEditingRoutineId(null);setRoutineError("");}} className="rounded-lg bg-slate-700 px-4 py-2 text-xs">Avbryt</button></div></div></DashboardDialog>}
              {routines.length === 0 && <p className="text-xs text-slate-400">Inga rutiner skapade ännu.</p>}
-             {routines.map(routine => <div key={routine.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-slate-900/60 p-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{routine.name}</p><p className="text-xs text-slate-400">{routine.actions.length} åtgärder</p></div><button type="button" onClick={() => runRoutine(routine)} className="rounded-lg bg-cyan-700 px-3 py-2 text-xs">Kör</button><button type="button" onClick={() => editRoutine(routine)} className="rounded-lg bg-slate-700 p-2" aria-label={`Redigera ${routine.name}`}><Pencil size={15}/></button><button type="button" onClick={() => { if(window.confirm(`Ta bort rutinen ”${routine.name}”?`)) saveRoutines(routines.filter(r => r.id !== routine.id)); }} className="rounded-lg bg-rose-900/40 p-2" aria-label={`Ta bort ${routine.name}`}><Trash2 size={15}/></button></div>)}
+             {routines.map(routine => <div key={routine.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-slate-900/60 p-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{routine.name}</p><p className="text-xs text-slate-400">{routine.actions.length} åtgärder</p></div><button type="button" onClick={() => runRoutine(routine)} className="rounded-lg bg-cyan-700 px-3 py-2 text-xs">Kör</button><button type="button" onClick={() => editRoutine(routine)} className="rounded-lg bg-slate-700 p-2" aria-label={`Redigera ${routine.name}`}><Pencil size={15}/></button><button type="button" onClick={() => {setRoutineError("");setRoutineDeleteId(routine.id);}} className="rounded-lg bg-rose-900/40 p-2" aria-label={`Ta bort ${routine.name}`}><Trash2 size={15}/></button></div>)}
+             {routineDeleteId && <DashboardDialog title="Ta bort rutin" confirming busy={false} onClose={() => {setRoutineDeleteId(null);setRoutineError("");}}><div className="space-y-3 text-sm"><p>Vill du ta bort {routines.find(r => r.id === routineDeleteId)?.name}?</p>{routineError && <p role="alert" className="text-rose-200">{routineError}</p>}<div className="flex gap-2"><button type="button" onClick={() => {if(saveRoutines(routines.filter(r => r.id !== routineDeleteId))) setRoutineDeleteId(null);}} className="rounded-lg bg-rose-700 px-3 py-2">Ta bort</button><button type="button" onClick={() => {setRoutineDeleteId(null);setRoutineError("");}} className="rounded-lg bg-slate-700 px-3 py-2">Avbryt</button></div></div></DashboardDialog>}
            </section>
            <div className="flex flex-wrap items-center justify-between gap-3">
              <div><h3 className="font-semibold">Rum och rumsinformation</h3><p className="mt-1 text-xs text-slate-400">Sparas i samma lokala rumregister som tidigare Smarthem.</p></div>
@@ -846,13 +844,12 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
           </div>
           {roomError && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{roomError}</p>}
           {placingRoomId && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-400/30 bg-cyan-400/10 p-3 text-sm text-cyan-100"><span><MapPin size={16} className="mr-2 inline"/>Klicka i 2D-planritningen för att placera <strong>{rooms.find(room => room.id === placingRoomId)?.name}</strong>.</span><button type="button" className="rounded-lg bg-slate-700 px-3 py-2" onClick={() => setPlacingRoomId(null)}>Avbryt placering</button></div>}
-          {editingRoomId && <div className="space-y-3 rounded-xl border border-cyan-400/30 bg-slate-800/70 p-4">
-            <h3 className="font-semibold">{editingRoomId === "new" ? "Nytt rum" : "Redigera rum"}</h3>
-            <label className="block text-sm">Namn<input autoFocus maxLength={80} value={roomName} onChange={event => setRoomName(event.target.value)} placeholder="Exempel: Vardagsrum" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5 outline-none focus:border-cyan-400"/></label>
+          {editingRoomId && <DashboardDialog title={editingRoomId === "new" ? "Nytt rum" : "Redigera rum"} creating={editingRoomId === "new"} busy={false} onClose={() => {setEditingRoomId(null);setRoomError("");}}><div className="space-y-3">{roomError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-sm text-rose-200">{roomError}</p>}
+            <label className="block text-sm">Namn<input maxLength={80} value={roomName} onChange={event => setRoomName(event.target.value)} placeholder="Exempel: Vardagsrum" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5 outline-none focus:border-cyan-400"/></label>
             <label className="block text-sm">Yta i m² (valfritt)<input inputMode="decimal" value={roomArea} onChange={event => setRoomArea(event.target.value)} placeholder="Exempel: 24,5" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5 outline-none focus:border-cyan-400"/></label>
             <label className="block text-sm">Anteckningar (valfritt)<textarea rows={3} maxLength={1000} value={roomNotes} onChange={event => setRoomNotes(event.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5 outline-none focus:border-cyan-400"/></label>
             <div className="flex flex-wrap gap-2"><button type="button" onClick={saveRoom} className="flex min-h-10 items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold"><Save size={16}/> Spara rum</button><button type="button" onClick={() => {setEditingRoomId(null);setRoomError("");}} className="rounded-lg bg-slate-700 px-4 py-2 text-sm">Avbryt</button></div>
-          </div>}
+          </div></DashboardDialog>}
           {rooms.length === 0 && <p className="rounded-xl border border-white/10 bg-slate-800/40 p-4 text-sm text-slate-400">Inga rum registrerade ännu. Lägg till ditt första rum.</p>}
           <div className="grid gap-3 md:grid-cols-2">{rooms.map(room => {const linked = devices.filter(device => device.roomId === room.id).length;return <article key={room.id} className={`rounded-xl border p-4 ${selectedRoomId === room.id ? "border-red-400/60 bg-red-400/5" : "border-white/10 bg-slate-800/50"}`}>
             <button type="button" onClick={() => {setSelectedRoomId(room.id);setPlacingRoomId(null);}} className="flex w-full items-start gap-2 text-left"><MapPin size={18} className="mt-0.5 shrink-0 text-red-400"/><span className="min-w-0"><strong className="block truncate">{room.name}</strong><span className="text-xs text-slate-400">{room.area ? `${room.area} m² · ` : ""}{linked} kopplade enheter</span></span></button>
@@ -863,7 +860,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
               <button type="button" onClick={() => {setView("2d");setSelectedRoomId(room.id);setPlacingRoomId(room.id);setPlacingDeviceId(null);setEditingRoomId(null);}} className="flex items-center gap-1 rounded-lg bg-cyan-700/30 px-3 py-2 text-xs text-cyan-200"><MapPin size={14}/> Flytta markör</button>
               <button type="button" onClick={() => {setConfirmDeleteId(room.id);setRoomError("");}} className="flex items-center gap-1 rounded-lg border border-rose-500/20 px-3 py-2 text-xs text-rose-200"><Trash2 size={14}/> Ta bort</button>
             </div>
-            {confirmDeleteId === room.id && <div className="mt-3 rounded-lg border border-rose-400/30 bg-rose-500/10 p-3 text-xs"><p>{linked ? `Rummet har ${linked} kopplade enheter och kan inte tas bort.` : `Vill du ta bort ${room.name}?`}</p><div className="mt-2 flex gap-2"><button type="button" disabled={linked > 0} onClick={() => deleteRoom(room.id)} className="rounded bg-rose-700 px-3 py-2 disabled:opacity-40">Bekräfta borttagning</button><button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded bg-slate-700 px-3 py-2">Avbryt</button></div></div>}
+            {confirmDeleteId === room.id && <DashboardDialog title="Ta bort rum" confirming busy={false} onClose={() => {setConfirmDeleteId(null);setRoomError("");}}><div className="space-y-3 text-sm">{roomError && <p role="alert" className="text-rose-200">{roomError}</p>}<p>{linked ? `Rummet har ${linked} kopplade enheter och kan inte tas bort.` : `Vill du ta bort ${room.name}?`}</p><div className="mt-2 flex gap-2"><button type="button" disabled={linked > 0} onClick={() => deleteRoom(room.id)} className="rounded bg-rose-700 px-3 py-2 disabled:opacity-40">Bekräfta borttagning</button><button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded bg-slate-700 px-3 py-2">Avbryt</button></div></div></DashboardDialog>}
           </article>;})}</div>
           <p className="text-xs text-slate-400">Markörerna är klickbara i både 2D och 3D. Placering och flytt görs i 2D för bättre precision. Rum med kopplade enheter skyddas från borttagning.</p>
           <section className="space-y-4 border-t border-white/10 pt-6">
@@ -876,8 +873,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
               <span><MapPin size={16} className="mr-2 inline"/>Klicka i 2D-planritningen för att placera <strong>{devices.find(device => device.id === placingDeviceId)?.name}</strong>.</span>
               <button type="button" className="rounded-lg bg-slate-700 px-3 py-2" onClick={() => setPlacingDeviceId(null)}>Avbryt placering</button>
             </div>}
-            {editingDeviceId && <div id="smarthem-device-editor" className="scroll-mt-6 space-y-3 rounded-xl border border-cyan-400/30 bg-slate-800/70 p-4">
-              <h4 className="font-semibold">{editingDeviceId === "new" ? "Ny smart enhet" : "Redigera smart enhet"}</h4>
+            {editingDeviceId && <DashboardDialog title={editingDeviceId === "new" ? "Ny smart enhet" : "Redigera smart enhet"} creating={editingDeviceId === "new"} busy={false} onClose={() => {setEditingDeviceId(null);setDeviceError("");}}><div className="space-y-3">{deviceError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-sm text-rose-200">{deviceError}</p>}
               <label className="block text-sm">Namn<input id="smarthem-device-name" maxLength={80} value={deviceName} onChange={event => setDeviceName(event.target.value)} placeholder="Exempel: Google Nest Vardagsrum" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5 outline-none focus:border-cyan-400"/></label>
               <label className="block text-sm">Typ av enhet
                 <select value={deviceType} onChange={event => setDeviceType(event.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5">
@@ -895,7 +891,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
               <label className="block text-sm">Home Assistant Entity ID (valfritt)<input maxLength={200} value={deviceEntityId} onChange={event => setDeviceEntityId(event.target.value)} placeholder="light.vardagsrum" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 p-2.5"/></label>
               <div className="flex flex-wrap gap-2"><button type="button" onClick={saveDevice} className="flex min-h-10 items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold"><Save size={16}/> Spara enhet</button><button type="button" onClick={() => {setEditingDeviceId(null);setDeviceError("");}} className="rounded-lg bg-slate-700 px-4 py-2 text-sm">Avbryt</button></div>
               <p className="text-xs text-slate-400">När en ny enhet sparas får du placera den i 2D-planritningen.</p>
-            </div>}
+            </div></DashboardDialog>}
             {devices.length === 0 && <p className="rounded-xl border border-white/10 bg-slate-800/40 p-4 text-sm text-slate-400">Inga enheter registrerade. Lägg till din första smarta enhet.</p>}
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-slate-800/40 p-3">
               <FolderPlus size={17} className="text-cyan-300"/><label className="text-xs text-slate-300" htmlFor="new-smarthem-group">Ny enhetsgrupp</label>
@@ -923,7 +919,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
                   <button type="button" onClick={() => {setView("2d");setSelectedId(device.id);setPlacingDeviceId(device.id);setPlacingRoomId(null);setEditingDeviceId(null);}} className="flex items-center gap-1 rounded-lg bg-cyan-700/30 px-3 py-2 text-xs text-cyan-200"><MapPin size={14}/> Flytta markör</button>
                   <button type="button" onClick={() => {setConfirmDeviceDeleteId(device.id);setDeviceError("");}} className="flex items-center gap-1 rounded-lg border border-rose-500/20 px-3 py-2 text-xs text-rose-200"><Trash2 size={14}/> Ta bort</button>
                 </div>
-                {confirmDeviceDeleteId === device.id && <div className="mt-3 rounded-lg border border-rose-400/30 bg-rose-500/10 p-3 text-xs"><p>Vill du ta bort {device.name}? Enheten försvinner från alla kategorier.</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => deleteDevice(device.id)} className="rounded bg-rose-700 px-3 py-2">Bekräfta borttagning</button><button type="button" onClick={() => setConfirmDeviceDeleteId(null)} className="rounded bg-slate-700 px-3 py-2">Avbryt</button></div></div>}
+                {confirmDeviceDeleteId === device.id && <DashboardDialog title="Ta bort enhet" confirming busy={false} onClose={() => {setConfirmDeviceDeleteId(null);setDeviceError("");}}><div className="space-y-3 text-sm">{deviceError && <p role="alert" className="text-rose-200">{deviceError}</p>}<p>Vill du ta bort {device.name}? Enheten försvinner från alla kategorier.</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => deleteDevice(device.id)} className="rounded bg-rose-700 px-3 py-2">Bekräfta borttagning</button><button type="button" onClick={() => setConfirmDeviceDeleteId(null)} className="rounded bg-slate-700 px-3 py-2">Avbryt</button></div></div></DashboardDialog>}
               </article>;
             })}</div>
             <p className="text-xs text-slate-400">Alla enheter sparas i samma lokala register som tidigare Smarthem. Kontrollerna är fortfarande i demoläge.</p>
@@ -1035,7 +1031,7 @@ export default function SmarthemPreviewPage({ embedded = false, selectedCategory
           })}
           <section className="space-y-3 border-t border-white/10 pt-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Händelsehistorik (demo)</h3><span className="text-xs text-slate-400">Senaste 100 händelserna</span></div>
             {securityEvents.length === 0 ? <p className="text-sm text-slate-400">Inga simulerade händelser ännu.</p> : <ol className="max-h-72 space-y-2 overflow-y-auto">{securityEvents.map(event => <li key={event.id} className="rounded-lg border border-white/10 bg-slate-800/40 p-3 text-sm"><span className="block text-xs text-slate-400">{new Date(event.timestamp).toLocaleString("sv-SE")}</span>{event.message}</li>)}</ol>}
-            {securityEvents.length > 0 && <button type="button" onClick={() => { if (!window.confirm("Vill du radera den lokala demohistoriken?")) return; setSecurityEvents([]); try { localStorage.removeItem(SECURITY_EVENTS); } catch { /* Lokal lagring kan vara blockerad */ } }} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-300">Rensa historik</button>}
+            {securityEvents.length > 0 && <button type="button" onClick={() => setAdminConfirm("history")} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-300">Rensa historik</button>}
           </section>
         </div>}
         {loaded && currentCategory === "Klimat" && <div className="space-y-5">

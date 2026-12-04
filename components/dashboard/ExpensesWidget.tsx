@@ -22,9 +22,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
+import DashboardDialog from "./DashboardDialog";
 import Card from "@/components/ui/Card";
 type ApiResult<T> = { data: T };
 async function expensesApi<T>(method: "GET" | "POST" | "PATCH" | "DELETE", payload?: Record<string, unknown>): Promise<T> {
@@ -158,6 +160,11 @@ export default function ExpensesWidget() {
     null
   );
 
+  const [addingExpense, setAddingExpense] = useState(false);
+  const [confirmation, setConfirmation] = useState<{title:string; message:string; action:()=>Promise<void>; destructive?:boolean} | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const failed = useRef(false);
+  const openConfirm = (title:string, message:string, action:()=>Promise<void>, destructive=false) => { setErrorMessage(null); setConfirmation({title,message,action,destructive}); };
   const [itemName, setItemName] = useState("");
   const [priceInput, setPriceInput] = useState("");
   const [paidBy, setPaidBy] = useState<Payer>("Jens");
@@ -198,6 +205,7 @@ export default function ExpensesWidget() {
     string | null
   >(null);
 
+  const dialogError = errorMessage ? <p role="alert" className="mt-3 text-sm text-red-200">{errorMessage}</p> : null;
   const fetchData = useCallback(() => {
     return expensesApi<{ groups: ExpenseGroup[]; expenses: Expense[] }>("GET")
       .then(({ groups: loadedGroups, expenses: loadedExpenses }) => {
@@ -376,6 +384,7 @@ export default function ExpensesWidget() {
     }).then((result) => ({ data: result.data, error: null })).catch((error) => ({ data: null, error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte lägga till utgiften:",
         error
@@ -393,6 +402,7 @@ export default function ExpensesWidget() {
     ]);
     setItemName("");
     setPriceInput("");
+    setAddingExpense(false);
     setIsSaving(false);
   }
 
@@ -408,6 +418,7 @@ export default function ExpensesWidget() {
       .then(() => ({ error: null })).catch((error) => ({ error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte ta bort utgiften:",
         error
@@ -426,6 +437,7 @@ export default function ExpensesWidget() {
   }
 
   function startEditingExpense(expense: Expense) {
+    setErrorMessage(null);
     setEditingExpense({
       id: expense.id,
       item: expense.item,
@@ -457,6 +469,7 @@ export default function ExpensesWidget() {
     }).then((result) => ({ data: result.data, error: null })).catch((error) => ({ data: null, error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte uppdatera utgiften:",
         error
@@ -506,6 +519,7 @@ export default function ExpensesWidget() {
     }).then((result) => ({ data: result.data, error: null })).catch((error) => ({ data: null, error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte skapa utgiftsfliken:",
         error
@@ -528,6 +542,7 @@ export default function ExpensesWidget() {
   }
 
   function startEditingGroup(group: ExpenseGroup) {
+    setErrorMessage(null);
     setEditingGroupId(group.id);
     setEditingGroupName(group.name);
   }
@@ -546,6 +561,7 @@ export default function ExpensesWidget() {
       .then(() => ({ error: null })).catch((error) => ({ error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte byta namn på fliken:",
         error
@@ -576,13 +592,6 @@ export default function ExpensesWidget() {
       return;
     }
 
-    const confirmed = window.confirm(
-      `Göra “${group.name}” till en avancerad utgiftsflik? Befintliga poster får kategorin Övrigt.`
-    );
-
-    if (!confirmed) {
-      return;
-    }
 
     setIsSavingGroup(true);
     setErrorMessage(null);
@@ -591,6 +600,7 @@ export default function ExpensesWidget() {
       .then(() => ({ error: null })).catch((error) => ({ error }));
 
     if (groupError) {
+      failed.current = true;
       console.error(
         "Kunde inte uppgradera fliken:",
         groupError
@@ -637,6 +647,7 @@ export default function ExpensesWidget() {
       .then(() => ({ error: null })).catch((error) => ({ error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte arkivera fliken:",
         error
@@ -683,6 +694,7 @@ export default function ExpensesWidget() {
       .then(() => ({ error: null })).catch((error) => ({ error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte återställa fliken:",
         error
@@ -718,13 +730,6 @@ export default function ExpensesWidget() {
       return;
     }
 
-    const confirmed = window.confirm(
-      `Ta bort “${group.name}” permanent? Alla utgifter i fliken tas också bort. Detta går inte att ångra.`
-    );
-
-    if (!confirmed) {
-      return;
-    }
 
     setDeletingGroupId(group.id);
     setErrorMessage(null);
@@ -733,6 +738,7 @@ export default function ExpensesWidget() {
       .then(() => ({ error: null })).catch((error) => ({ error }));
 
     if (error) {
+      failed.current = true;
       console.error(
         "Kunde inte ta bort fliken:",
         error
@@ -787,7 +793,7 @@ export default function ExpensesWidget() {
 
           <button
             type="button"
-            onClick={() => setIsAddingGroup(true)}
+            onClick={() => { setErrorMessage(null); setIsAddingGroup(true); }}
             className="flex shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-white/15 px-4 py-2 text-sm font-semibold text-slate-400 transition hover:border-blue-400/30 hover:bg-blue-400/10 hover:text-blue-100"
           >
             <Plus size={16} />
@@ -809,6 +815,7 @@ export default function ExpensesWidget() {
         </div>
 
         {isAddingGroup && (
+          <DashboardDialog title="Skapa utgiftsflik" creating busy={isSavingGroup} onClose={() => {setIsAddingGroup(false); setErrorMessage(null);}}>
           <form
             onSubmit={addGroup}
             className="mt-3 rounded-2xl border border-blue-400/20 bg-blue-400/5 p-4"
@@ -901,7 +908,8 @@ export default function ExpensesWidget() {
                 </p>
               </button>
             </div>
-          </form>
+          </form>{dialogError}
+          </DashboardDialog>
         )}
 
         {showArchive && (
@@ -944,7 +952,7 @@ export default function ExpensesWidget() {
                       <button
                         type="button"
                         disabled={archivingGroupId !== null}
-                        onClick={() => void restoreGroup(group)}
+                        onClick={() => openConfirm("Återställ utgiftsflik", `Återställ ${group.name}?`, ()=>restoreGroup(group))}
                         className="flex items-center gap-1.5 rounded-lg border border-emerald-300/15 bg-emerald-300/10 px-3 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-300/15 disabled:opacity-40"
                       >
                         {archivingGroupId === group.id ? (
@@ -962,7 +970,7 @@ export default function ExpensesWidget() {
                         type="button"
                         disabled={deletingGroupId !== null}
                         onClick={() =>
-                          void deleteGroupPermanently(group)
+                          openConfirm("Ta bort utgiftsflik", `Ta bort ${group.name} permanent? Alla utgifter i fliken tas också bort. Detta går inte att ångra.`, ()=>deleteGroupPermanently(group), true)
                         }
                         className="flex items-center gap-1.5 rounded-lg border border-red-300/15 bg-red-300/10 px-3 py-2 text-xs font-semibold text-red-100 transition hover:bg-red-300/15 disabled:opacity-40"
                       >
@@ -987,7 +995,7 @@ export default function ExpensesWidget() {
         {activeGroup && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {editingGroupId === activeGroup.id ? (
-              <>
+              <DashboardDialog title="Byt namn på utgiftsflik" busy={isSavingGroup} onClose={() => {setEditingGroupId(null);setErrorMessage(null);}}>
                 <input
                   type="text"
                   value={editingGroupName}
@@ -1014,13 +1022,13 @@ export default function ExpensesWidget() {
 
                 <button
                   type="button"
-                  onClick={() => setEditingGroupId(null)}
+                  disabled={isSavingGroup} onClick={() => setEditingGroupId(null)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10"
                   aria-label="Avbryt namnbyte"
                 >
                   <X size={16} />
                 </button>
-              </>
+              {dialogError}</DashboardDialog>
             ) : (
               <>
                 <span
@@ -1049,7 +1057,7 @@ export default function ExpensesWidget() {
                     type="button"
                     disabled={isSavingGroup}
                     onClick={() =>
-                      void upgradeGroup(activeGroup)
+                      openConfirm("Gör avancerad", `Gör ${activeGroup.name} avancerad? Befintliga poster får kategorin Övrigt.`, ()=>upgradeGroup(activeGroup))
                     }
                     className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-violet-300 transition hover:bg-violet-400/10"
                   >
@@ -1061,7 +1069,7 @@ export default function ExpensesWidget() {
                 <button
                   type="button"
                   disabled={archivingGroupId !== null}
-                  onClick={() => void archiveGroup(activeGroup)}
+                  onClick={() => openConfirm("Arkivera utgiftsflik", `Arkivera ${activeGroup.name}? Fliken kan återställas senare.`, ()=>archiveGroup(activeGroup))}
                   className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-300/10 disabled:opacity-40"
                 >
                   {archivingGroupId === activeGroup.id ? (
@@ -1082,6 +1090,8 @@ export default function ExpensesWidget() {
 
       {activeGroup ? (
         <>
+          <button type="button" className="flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 text-cyan-100" onClick={()=>{setErrorMessage(null);setAddingExpense(true);}}><Plus size={18}/> Lägg till utgift</button>
+          {addingExpense && <DashboardDialog title="Lägg till utgift" creating busy={isSaving} onClose={()=>{setAddingExpense(false);setItemName("");setPriceInput("");setErrorMessage(null);}}>
           <form
             onSubmit={handleSubmit}
             className="rounded-2xl border border-white/10 bg-white/5 p-4"
@@ -1089,8 +1099,8 @@ export default function ExpensesWidget() {
             <div
               className={`grid gap-3 ${
                 activeGroup.group_type === "advanced"
-                  ? "xl:grid-cols-[minmax(0,0.55fr)_minmax(120px,160px)_minmax(150px,190px)_minmax(310px,1fr)_auto]"
-                  : "lg:grid-cols-[minmax(0,0.5fr)_minmax(130px,180px)_minmax(330px,1fr)_auto]"
+                  ? ""
+                  : ""
               }`}
             >
               <label className="min-w-0">
@@ -1232,7 +1242,7 @@ export default function ExpensesWidget() {
                   0 kr.
                 </p>
               )}
-          </form>
+          </form><button type="button" disabled={isSaving} onClick={()=>{setAddingExpense(false);setItemName("");setPriceInput("");setErrorMessage(null);}} className="mt-3 rounded-xl border border-white/15 px-4 py-2">Avbryt</button>{dialogError}</DashboardDialog>}
 
           {errorMessage && (
             <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1251,45 +1261,8 @@ export default function ExpensesWidget() {
             </div>
           )}
 
-          <div className="mt-5">
-            {isLoading ? (
-              <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-6">
-                <LoaderCircle
-                  size={30}
-                  className="animate-spin text-blue-300"
-                />
-                <p className="text-sm text-slate-400">
-                  Hämtar utgifterna…
-                </p>
-              </div>
-            ) : activeExpenses.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-8 text-center">
-                <ReceiptText
-                  size={36}
-                  className="mx-auto text-blue-300"
-                />
-                <p className="mt-3 font-semibold text-white">
-                  Inga utgifter i {activeGroup.name}
-                </p>
-                <p className="mt-1 text-sm text-slate-400">
-                  Lägg till den första utgiften ovan.
-                </p>
-              </div>
-            ) : (
-              <ul className="grid gap-3">
-                {activeExpenses.map((expense) => {
-                  const isDeleting =
-                    deletingId === expense.id;
-                  const isEditing =
-                    editingExpense?.id === expense.id;
-
-                  if (isEditing && editingExpense) {
-                    return (
-                      <li
-                        key={expense.id}
-                        className="rounded-2xl border border-blue-400/20 bg-blue-400/5 p-4"
-                      >
-                        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_150px]">
+          {editingExpense && <DashboardDialog title="Redigera utgift" busy={isSavingEdit} onClose={()=>{setEditingExpense(null);setErrorMessage(null);}}>
+                        <div className="grid gap-3 ">
                           <input
                             type="text"
                             value={editingExpense.item}
@@ -1420,7 +1393,7 @@ export default function ExpensesWidget() {
 
                           <button
                             type="button"
-                            onClick={() =>
+                            disabled={isSavingEdit} onClick={() =>
                               setEditingExpense(null)
                             }
                             className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:bg-white/5"
@@ -1429,9 +1402,37 @@ export default function ExpensesWidget() {
                             Avbryt
                           </button>
                         </div>
-                      </li>
-                    );
-                  }
+{dialogError}</DashboardDialog>}
+          <div className="mt-5">
+            {isLoading ? (
+              <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-6">
+                <LoaderCircle
+                  size={30}
+                  className="animate-spin text-blue-300"
+                />
+                <p className="text-sm text-slate-400">
+                  Hämtar utgifterna…
+                </p>
+              </div>
+            ) : activeExpenses.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-8 text-center">
+                <ReceiptText
+                  size={36}
+                  className="mx-auto text-blue-300"
+                />
+                <p className="mt-3 font-semibold text-white">
+                  Inga utgifter i {activeGroup.name}
+                </p>
+                <p className="mt-1 text-sm text-slate-400">
+                  Lägg till den första utgiften ovan.
+                </p>
+              </div>
+            ) : (
+              <ul className="grid gap-3">
+                {activeExpenses.map((expense) => {
+                  const isDeleting =
+                    deletingId === expense.id;
+
 
                   return (
                     <li
@@ -1501,7 +1502,7 @@ export default function ExpensesWidget() {
                         type="button"
                         disabled={deletingId !== null}
                         onClick={() =>
-                          void deleteExpense(expense.id)
+                          openConfirm("Ta bort utgift", `Ta bort ${expense.item} (${formatCurrency(parsePrice(expense.price))})?`, ()=>deleteExpense(expense.id), true)
                         }
                         aria-label={`Ta bort utgiften ${expense.item}`}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-400/20 bg-red-400/10 text-red-200 transition hover:bg-red-400/20 disabled:cursor-wait disabled:opacity-50"
@@ -1663,6 +1664,10 @@ export default function ExpensesWidget() {
           </p>
         </div>
       )}
+      {confirmation && <DashboardDialog title={confirmation.title} confirming busy={confirmBusy} onClose={()=>{setConfirmation(null);setErrorMessage(null);}}>
+        <p className="text-sm text-slate-300">{confirmation.message}</p>{dialogError}
+        <div className="mt-4 flex gap-2"><button type="button" disabled={confirmBusy} className={`rounded-xl px-4 py-2 font-semibold ${confirmation.destructive ? "bg-red-700" : "bg-cyan-700"} disabled:opacity-50`} onClick={async()=>{setConfirmBusy(true);failed.current=false;try {await confirmation.action();if(!failed.current)setConfirmation(null);}catch {setErrorMessage("Åtgärden kunde inte genomföras.");}finally{setConfirmBusy(false);}}}>{confirmBusy ? "Arbetar…" : confirmation.destructive ? "Ta bort" : "Bekräfta"}</button><button type="button" disabled={confirmBusy} className="rounded-xl border border-white/15 px-4 py-2" onClick={()=>{setConfirmation(null);setErrorMessage(null);}}>Avbryt</button></div>
+      </DashboardDialog>}
     </Card>
   );
 }

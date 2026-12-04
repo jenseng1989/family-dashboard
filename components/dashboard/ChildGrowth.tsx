@@ -1,5 +1,7 @@
 "use client";
 
+import DashboardDialog from "./DashboardDialog";
+
 import {
   Baby,
   CalendarDays,
@@ -171,6 +173,8 @@ export default function ChildGrowth({
   const [height, setHeight] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const [deletingId, setDeletingId] = useState<string | null>(
@@ -368,6 +372,7 @@ export default function ChildGrowth({
       )
     );
 
+    setFormOpen(false);
     setWeight("");
     setHeight("");
     setMeasurementDate(getTodayDateString());
@@ -402,6 +407,7 @@ export default function ChildGrowth({
       )
     );
 
+    setDeleteTarget(null);
     setDeletingId(null);
   }
 
@@ -629,22 +635,14 @@ export default function ChildGrowth({
                 </div>
               )}
 
-              <form
+<button type="button" className="mt-4 rounded-xl bg-cyan-500/20 px-4 py-2 text-cyan-200" onClick={() => { setWeight(""); setHeight(""); setMeasurementDate(getTodayDateString()); setErrorMessage(null); setFormOpen(true); }}>+ Lägg till mätning</button>
+{formOpen && (<DashboardDialog title={"Lägg till mätning"} creating={true} busy={isSaving} onClose={() => { setFormOpen(false); setErrorMessage(null); }}>              <form
                 onSubmit={handleSubmit}
-                className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 sm:mt-5 sm:p-4"
+                className="space-y-3"
               >
-                <div className="mb-4">
-                  <p className="font-semibold text-white">
-                    Lägg till mätning
-                  </p>
+                <p className="mb-4 text-sm text-slate-400">Spara vikt och längd från BVC eller en egen mätning.</p>
 
-                  <p className="mt-1 text-xs text-slate-500">
-                    Spara vikt och längd från BVC eller en egen
-                    mätning.
-                  </p>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-4 md:items-end">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
                     <span className="mb-2 block text-sm font-medium text-slate-300">
                       Datum
@@ -737,7 +735,9 @@ export default function ChildGrowth({
                     {isSaving ? "Sparar…" : "Spara mätning"}
                   </button>
                 </div>
-              </form>
+              {errorMessage && <p role="alert" className="text-sm text-red-300">{errorMessage}</p>}
+<button type="button" disabled={isSaving} onClick={() => { setFormOpen(false); setErrorMessage(null); }} className="rounded-xl border border-white/15 px-4 py-2">Avbryt</button>
+</form></DashboardDialog>)}
             </>
           )}
         </Card>
@@ -1046,9 +1046,7 @@ export default function ChildGrowth({
                               type="button"
                               disabled={deletingId !== null}
                               onClick={() =>
-                                void removeMeasurement(
-                                  measurement.id
-                                )
+                                 (setErrorMessage(null), setDeleteTarget(measurement.id))
                               }
                               aria-label={`Ta bort mätningen från ${formatFullDate(
                                 measurement.measurement_date
@@ -1074,6 +1072,7 @@ export default function ChildGrowth({
           )}
         </div>
       )}
-    </div>
+    {deleteTarget !== null && <DashboardDialog title="Ta bort mätning" confirming busy={deletingId !== null} onClose={() => {setDeleteTarget(null); setErrorMessage(null);}}><p>Vill du ta bort mätningen: {measurements.find(m => m.id === deleteTarget)?.measurement_date}?</p>{errorMessage && <p role="alert" className="mt-3 text-red-300">{errorMessage}</p>}<div className="mt-4 flex gap-2"><button type="button" disabled={deletingId !== null} onClick={() => void removeMeasurement(deleteTarget)} className="rounded-xl bg-red-900 px-4 py-2 text-red-100 disabled:opacity-40">Ta bort</button><button type="button" disabled={deletingId !== null} onClick={() => {setDeleteTarget(null);setErrorMessage(null);}} className="rounded-xl border border-white/15 px-4 py-2">Avbryt</button></div></DashboardDialog>}
+</div>
   );
 }

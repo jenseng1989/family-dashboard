@@ -40,14 +40,10 @@ export default function VacationEditForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="rounded-2xl border border-blue-300/20 bg-blue-400/10 p-4"
+      className="space-y-3"
     >
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-300">
-            Redigera dag
-          </p>
-
           <h3 className="mt-1 text-xl font-bold capitalize text-white">
             {formatVacationDate(day.plan_date)}
           </h3>

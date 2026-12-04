@@ -12,8 +12,8 @@ import {
   LoaderCircle,
   Plus,
   RefreshCw,
-  X,
 } from "lucide-react";
+import DashboardDialog from "@/components/dashboard/DashboardDialog";
 import Card from "@/components/ui/Card";
 import VacationAddForm from "@/components/dashboard/vacation/VacationAddForm";
 import VacationEditForm from "@/components/dashboard/vacation/VacationEditForm";
@@ -242,6 +242,7 @@ export default function VacationPlan() {
 
     setEditingId(null);
     setEditForm(null);
+    setErrorMessage(null);
   }
 
   function updateEditField(
@@ -355,36 +356,34 @@ export default function VacationPlan() {
           onClick={() => {
             setEditingId(null);
             setEditForm(null);
-            setIsAdding((current) => !current);
+            setAddForm(EMPTY_VACATION_ADD_FORM);
+            setIsAdding(true);
             setErrorMessage(null);
           }}
           disabled={isAddingDay || isSaving}
           className="flex items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-400 disabled:cursor-wait disabled:opacity-50"
         >
-          {isAdding ? (
-            <X size={18} />
-          ) : (
-            <Plus size={18} />
-          )}
-
-          {isAdding
-            ? "Stäng formulär"
-            : "Lägg till dag"}
+          <Plus size={18} />
+          Lägg till dag
         </button>
       </div>
 
       {isAdding && (
-        <VacationAddForm
-          form={addForm}
-          isSaving={isAddingDay}
-          onFieldChange={updateAddField}
-          onDateChange={updateAddDate}
-          onCancel={closeAddForm}
-          onSubmit={addVacationDay}
-        />
+        <DashboardDialog title="Lägg till semesterdag" creating busy={isAddingDay} onClose={closeAddForm}>
+          {errorMessage && <p role="alert" className="mb-3 text-sm text-red-300">{errorMessage}</p>}
+          <VacationAddForm form={addForm} isSaving={isAddingDay} onFieldChange={updateAddField}
+            onDateChange={updateAddDate} onCancel={closeAddForm} onSubmit={addVacationDay} />
+        </DashboardDialog>
+      )}
+      {editingId && editForm && days.find(day => day.id === editingId) && (
+        <DashboardDialog title="Redigera semesterdag" busy={isSaving} onClose={cancelEditing}>
+          {errorMessage && <p role="alert" className="mb-3 text-sm text-red-300">{errorMessage}</p>}
+          <VacationEditForm day={days.find(day => day.id === editingId)!} form={editForm}
+            isSaving={isSaving} onChange={updateEditField} onCancel={cancelEditing} onSubmit={saveChanges} />
+        </DashboardDialog>
       )}
 
-      {errorMessage && (
+      {errorMessage && !isAdding && !editingId && (
         <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-red-200">
             {errorMessage}
@@ -402,17 +401,6 @@ export default function VacationPlan() {
       )}
 
       {featuredDay ? (
-        editingId === featuredDay.id &&
-        editForm ? (
-          <VacationEditForm
-            day={featuredDay}
-            form={editForm}
-            isSaving={isSaving}
-            onChange={updateEditField}
-            onCancel={cancelEditing}
-            onSubmit={saveChanges}
-          />
-        ) : (
           <VacationFeaturedDay
             day={featuredDay}
             label={featuredLabel}
@@ -420,7 +408,6 @@ export default function VacationPlan() {
               startEditing(featuredDay)
             }
           />
-        )
       ) : (
         <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-8 text-center">
           <CalendarDays
@@ -441,7 +428,7 @@ export default function VacationPlan() {
 
       <VacationTable
         days={remainingDays}
-        editingId={editingId}
+        editingId={null}
         editForm={editForm}
         isSaving={isSaving}
         onStartEditing={startEditing}

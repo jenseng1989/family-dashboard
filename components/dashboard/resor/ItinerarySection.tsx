@@ -1,4 +1,5 @@
 "use client";
+import DashboardDialog from "../DashboardDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, RefreshCw, Plane, BedDouble, Compass, StickyNote, Plus, Trash2, Save } from "lucide-react";
 
@@ -33,6 +34,8 @@ export default function ItinerarySection({ tripId, startDate, endDate }: { tripI
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
   const [noteBusy, setNoteBusy] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteDelete, setNoteDelete] = useState<DayNote | null>(null);
   const [noteError, setNoteError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -95,14 +98,14 @@ export default function ItinerarySection({ tripId, startDate, endDate }: { tripI
       if (!response.ok) throw new Error(json.error || "Kunde inte spara anteckningen.");
       const updated = await read<DayNote>(`/api/resor/day-notes?tripId=${encodeURIComponent(tripId)}`, "notes");
       setDayNotes(updated);
-      if (method === "POST") { setNoteTitle(""); setNoteBody(""); }
+      if (method === "POST") { setNoteTitle(""); setNoteBody(""); setNoteOpen(false); } else { setNoteDelete(null); }
     } catch (e) { setNoteError(e instanceof Error ? e.message : "Ett fel uppstod."); }
     finally { setNoteBusy(false); }
   }
   const renderNotes = (date: string | null) => {
     const matching = dayNotes.filter(n => n.note_date === date);
     if (!matching.length) return null;
-    return <ul className="mt-3 space-y-2">{matching.map(n => <li key={n.id} className="flex items-start justify-between gap-2 rounded-xl border border-amber-400/15 bg-amber-500/5 p-3 text-sm"><div className="min-w-0"><p className="flex items-center gap-2 font-semibold text-amber-200"><StickyNote size={15}/>{n.title}</p>{n.body && <p className="mt-1 whitespace-pre-wrap break-words text-slate-300">{n.body}</p>}</div><button type="button" disabled={noteBusy} onClick={() => void noteRequest("DELETE", { id: n.id })} className="shrink-0 rounded-lg p-1.5 text-red-300 hover:bg-white/10 disabled:opacity-50" aria-label={`Ta bort ${n.title}`}><Trash2 size={16}/></button></li>)}</ul>;
+    return <ul className="mt-3 space-y-2">{matching.map(n => <li key={n.id} className="flex items-start justify-between gap-2 rounded-xl border border-amber-400/15 bg-amber-500/5 p-3 text-sm"><div className="min-w-0"><p className="flex items-center gap-2 font-semibold text-amber-200"><StickyNote size={15}/>{n.title}</p>{n.body && <p className="mt-1 whitespace-pre-wrap break-words text-slate-300">{n.body}</p>}</div><button type="button" disabled={noteBusy} onClick={() => {setNoteError(""); setNoteDelete(n);}} className="shrink-0 rounded-lg p-1.5 text-red-300 hover:bg-white/10 disabled:opacity-50" aria-label={`Ta bort ${n.title}`}><Trash2 size={16}/></button></li>)}</ul>;
   };
   const renderEvent = (event: Event) => <li key={event.id} className="flex items-start gap-3 text-sm"><span className="mt-0.5 shrink-0 text-blue-300">{event.kind === "transport" ? <Plane size={17}/> : event.kind === "boende" ? <BedDouble size={17}/> : <Compass size={17}/>}</span><div className="min-w-0"><p className="font-medium">{event.time && <span className="mr-2 text-blue-200">{event.time}</span>}{event.name}</p>{event.detail && <p className="break-words text-slate-400">{event.detail}</p>}</div></li>;
   return <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 sm:col-span-2">
@@ -111,12 +114,13 @@ export default function ItinerarySection({ tripId, startDate, endDate }: { tripI
     {loading && <p className="mt-4 text-sm text-slate-300">Hämtar resplan…</p>}
     {error && <p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}
     {!loading && !error && <div className="mt-4 space-y-3">{calendar.length === 0 && <p className="text-xs text-slate-400">Med start- och slutdatum på högst 61 dagar visas även dagar utan aktiviteter.</p>}{groups.length === 0 && undated.length === 0 && <p className="rounded-xl border border-dashed border-white/15 p-5 text-sm text-slate-400">Inget planerat ännu.</p>}{groups.map(({ date, events }) => <div key={date} className="rounded-2xl border border-white/10 bg-slate-950/25 p-4"><h4 className="font-semibold capitalize text-blue-200">{calendar.includes(date) && startDate ? `Dag ${Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${startDate}T12:00:00Z`)) / 86400000) + 1} · ` : ""}{dateLabel(date)}</h4>{events.length ? <ul className="mt-3 space-y-3">{events.map(renderEvent)}</ul> : !dayNotes.some(n => n.note_date === date) && <p className="mt-2 text-sm text-slate-500">Inget planerat ännu.</p>}{renderNotes(date)}</div>)}{(undated.length > 0 || dayNotes.some(n => !n.note_date)) && <div className="rounded-2xl border border-white/10 bg-slate-950/25 p-4"><h4 className="font-semibold text-blue-200">Utan datum</h4><ul className="mt-3 space-y-3">{undated.map(renderEvent)}</ul>{renderNotes(null)}</div>}</div>}
-    <form onSubmit={e => { e.preventDefault(); if (noteTitle.trim()) void noteRequest("POST", { note_date: noteDate || null, title: noteTitle.trim(), body: noteBody.trim() }); }} className="mt-4 rounded-xl border border-white/10 bg-slate-950/20 p-4">
-      <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><Plus size={16}/> Lägg till egen punkt eller anteckning</p>
+    <button type="button" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm" onClick={()=>{setNoteError("");setNoteTitle("");setNoteBody("");setNoteDate("");setNoteOpen(true);}}><Plus size={16}/> Lägg till egen punkt eller anteckning</button>
+    {noteOpen && <DashboardDialog title="Lägg till egen punkt eller anteckning" creating busy={noteBusy} onClose={()=>setNoteOpen(false)}><form onSubmit={e => { e.preventDefault(); if (noteTitle.trim()) void noteRequest("POST", { note_date: noteDate || null, title: noteTitle.trim(), body: noteBody.trim() }); }} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-[160px_1fr]"><label className="text-xs text-slate-300">Datum (valfritt)<input type="date" value={noteDate} onChange={e => setNoteDate(e.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-slate-900 p-2 text-sm text-white"/></label><label className="text-xs text-slate-300">Rubrik<input required maxLength={160} value={noteTitle} onChange={e => setNoteTitle(e.target.value)} placeholder="T.ex. Packa badkläder" className="mt-1 block w-full rounded-lg border border-white/15 bg-slate-900 p-2 text-sm text-white"/></label></div>
       <label className="mt-3 block text-xs text-slate-300">Anteckning<textarea maxLength={3000} rows={2} value={noteBody} onChange={e => setNoteBody(e.target.value)} placeholder="Valfria detaljer…" className="mt-1 block w-full rounded-lg border border-white/15 bg-slate-900 p-2 text-sm text-white"/></label>
       <button disabled={noteBusy || !noteTitle.trim()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold hover:bg-blue-500 disabled:opacity-50"><Save size={16}/>{noteBusy ? "Sparar…" : "Spara anteckning"}</button>
       {noteError && <p role="alert" className="mt-2 text-sm text-red-300">{noteError}</p>}
-    </form>
+    <button type="button" disabled={noteBusy} onClick={()=>setNoteOpen(false)} className="ml-2 rounded-lg border border-white/15 px-3 py-2 text-sm">Avbryt</button></form></DashboardDialog>}
+    {noteDelete && <DashboardDialog title="Ta bort anteckning?" confirming busy={noteBusy} onClose={()=>setNoteDelete(null)}><p>Vill du ta bort ”{noteDelete.title}”?</p>{noteError && <p role="alert" className="text-red-300">{noteError}</p>}<div className="mt-4 flex justify-end gap-2"><button type="button" disabled={noteBusy} onClick={()=>setNoteDelete(null)} className="rounded-lg border border-white/15 px-3 py-2">Avbryt</button><button type="button" disabled={noteBusy} onClick={()=>void noteRequest("DELETE", {id:noteDelete.id})} className="rounded-lg bg-red-600 px-3 py-2">Ta bort</button></div></DashboardDialog>}
   </section>;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import DashboardDialog from "./DashboardDialog";
+
 import {
   CalendarDays,
   Check,
@@ -8,7 +10,6 @@ import {
   RefreshCw,
   Sparkles,
   Trash2,
-  X,
 } from "lucide-react";
 import {
   FormEvent,
@@ -100,6 +101,7 @@ export default function ChildTeeth({
     useState(getTodayDateString());
 
   const [isLoading, setIsLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<ToothRow | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(
@@ -227,15 +229,7 @@ export default function ChildTeeth({
       return;
     }
 
-    const confirmed = window.confirm(
-      `Ta bort ${tooth.tooth_name.toLocaleLowerCase(
-        "sv-SE"
-      )} från ${displayName}s tandlogg?`
-    );
 
-    if (!confirmed) {
-      return;
-    }
 
     setDeletingId(tooth.id);
     setErrorMessage(null);
@@ -260,6 +254,7 @@ export default function ChildTeeth({
       current.filter((item) => item.id !== tooth.id)
     );
 
+    setDeleteTarget(null);
     setDeletingId(null);
   }
 
@@ -449,30 +444,11 @@ export default function ChildTeeth({
           </div>
 
           {selectedTooth && (
-            <form
+<DashboardDialog title={"Registrera tand"} creating={true} busy={isSaving} onClose={() => { setSelectedTooth(null); setErrorMessage(null); }}>            <form
               onSubmit={handleSubmit}
-              className="mt-4 rounded-2xl border border-amber-300/20 bg-amber-400/[0.06] p-3.5 sm:mt-5 sm:p-4"
+              className="space-y-3"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-semibold text-white">
-                    Registrera tand
-                  </p>
-
-                  <p className="mt-1 text-sm text-amber-100">
-                    {selectedTooth.name}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedTooth(null)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:bg-white/10 hover:text-white"
-                  aria-label="Stäng"
-                >
-                  <X size={17} />
-                </button>
-              </div>
+              <p className="text-sm text-amber-100">{selectedTooth.name}</p>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                 <label>
@@ -508,7 +484,9 @@ export default function ChildTeeth({
                   Spara tand
                 </button>
               </div>
-            </form>
+            {errorMessage && <p role="alert" className="text-sm text-red-300">{errorMessage}</p>}
+<button type="button" disabled={isSaving} onClick={() => { setSelectedTooth(null); setErrorMessage(null); }} className="rounded-xl border border-white/15 px-4 py-2">Avbryt</button>
+</form></DashboardDialog>
           )}
 
           {teeth.length > 0 && (
@@ -556,7 +534,7 @@ export default function ChildTeeth({
                       <button
                         type="button"
                         disabled={deletingId !== null}
-                        onClick={() => void removeTooth(tooth)}
+                        onClick={() => (setErrorMessage(null), setDeleteTarget(tooth))}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:border-red-400/30 hover:bg-red-400/10 hover:text-red-300 disabled:opacity-40"
                         aria-label={`Ta bort ${tooth.tooth_name}`}
                       >
@@ -583,6 +561,7 @@ export default function ChildTeeth({
           </p>
         </>
       )}
-    </Card>
+    {deleteTarget !== null && <DashboardDialog title="Ta bort tand" confirming busy={deletingId !== null} onClose={() => {setDeleteTarget(null); setErrorMessage(null);}}><p>Vill du ta bort tanden: {deleteTarget.tooth_name}?</p>{errorMessage && <p role="alert" className="mt-3 text-red-300">{errorMessage}</p>}<div className="mt-4 flex gap-2"><button type="button" disabled={deletingId !== null} onClick={() => void removeTooth(deleteTarget)} className="rounded-xl bg-red-900 px-4 py-2 text-red-100 disabled:opacity-40">Ta bort</button><button type="button" disabled={deletingId !== null} onClick={() => {setDeleteTarget(null);setErrorMessage(null);}} className="rounded-xl border border-white/15 px-4 py-2">Avbryt</button></div></DashboardDialog>}
+</Card>
   );
 }

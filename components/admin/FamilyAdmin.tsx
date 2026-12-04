@@ -22,8 +22,8 @@ import {
   UserPlus,
   UserRound,
   Users,
-  X,
 } from "lucide-react";
+import DashboardDialog from "../dashboard/DashboardDialog";
 import Link from "next/link";
 import {
   useCallback,
@@ -337,6 +337,8 @@ export default function FamilyAdmin() {
     useState<
       string | null
     >(null);
+
+  const [confirmation, setConfirmation] = useState<{ member: FamilyMember; action: "archive" | "restore" | "delete"; final?: boolean } | null>(null);
 
   const activeMembers =
     useMemo(
@@ -758,17 +760,11 @@ export default function FamilyAdmin() {
     }
   }
 
-  async function archiveMember(
-    member: FamilyMember
-  ) {
-    const confirmed =
-      window.confirm(
-        `Vill du arkivera ${member.displayName}? Personen försvinner från den aktiva familjen men datan sparas.`
-      );
-
-    if (
-      !confirmed
-    ) {
+  async function archiveMember(member: FamilyMember, confirmed = false) {
+    if (workingId !== null) return;
+    if (!confirmed) {
+      setErrorMessage(null);
+      setConfirmation({ member, action: "archive" });
       return;
     }
 
@@ -790,6 +786,7 @@ export default function FamilyAdmin() {
         `${member.displayName} har arkiverats.`
       );
 
+      setConfirmation(null);
       dispatchFamilyChange();
     } catch (error) {
       setErrorMessage(
@@ -802,9 +799,14 @@ export default function FamilyAdmin() {
     }
   }
 
-  async function restoreMember(
-    member: FamilyMember
-  ) {
+  async function restoreMember(member: FamilyMember, confirmed = false) {
+    if (workingId !== null) return;
+    if (!confirmed) {
+      setErrorMessage(null);
+      setConfirmation({ member, action: "restore" });
+      return;
+    }
+
     setWorkingId(
       member.id
     );
@@ -823,6 +825,7 @@ export default function FamilyAdmin() {
         `${member.displayName} är aktiv igen.`
       );
 
+      setConfirmation(null);
       dispatchFamilyChange();
     } catch (error) {
       setErrorMessage(
@@ -835,35 +838,11 @@ export default function FamilyAdmin() {
     }
   }
 
-  async function deleteMemberPermanently(
-    member: FamilyMember
-  ) {
-    if (
-      member.isActive ||
-      workingId !== null
-    ) {
-      return;
-    }
-
-    const confirmed =
-      window.confirm(
-        `Vill du ta bort ${member.displayName} permanent?\n\nDetta raderar personen och all kopplad data, inklusive namnsdagar, tillväxt, tänder och vaccinationer.\n\nDet går inte att ångra.`
-      );
-
-    if (
-      !confirmed
-    ) {
-      return;
-    }
-
-    const finalConfirmed =
-      window.confirm(
-        `Är du helt säker på att ${member.displayName} ska tas bort permanent?`
-      );
-
-    if (
-      !finalConfirmed
-    ) {
+  async function deleteMemberPermanently(member: FamilyMember, confirmed = false) {
+    if (workingId !== null || member.isActive) return;
+    if (!confirmed) {
+      setErrorMessage(null);
+      setConfirmation({ member, action: "delete" });
       return;
     }
 
@@ -884,6 +863,7 @@ export default function FamilyAdmin() {
         `${member.displayName} har tagits bort permanent.`
       );
 
+      setConfirmation(null);
       dispatchFamilyChange();
     } catch (error) {
       console.error(
@@ -984,7 +964,7 @@ export default function FamilyAdmin() {
           </div>
         )}
 
-        {errorMessage &&
+        {errorMessage && !showAddMember && !editingMember && !confirmation &&
           !isLoading && (
             <div className="mt-5 rounded-2xl border border-red-400/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
               {errorMessage}
@@ -1405,33 +1385,8 @@ export default function FamilyAdmin() {
         )}
 
         {showAddMember && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm sm:items-center">
-            <div className="my-3 w-full max-w-xl rounded-[2rem] border border-white/10 bg-slate-950 p-4 shadow-2xl sm:my-4 sm:p-6">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-300">
-                    Ny familjemedlem
-                  </p>
-
-                  <h2 className="mt-1 text-2xl font-bold text-white">
-                    Lägg till person
-                  </h2>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={
-                    closeAddMember
-                  }
-                  disabled={
-                    isSaving
-                  }
-                  className="rounded-xl border border-white/10 bg-white/10 p-2 text-slate-400 transition hover:text-white"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
+          <DashboardDialog title={"Lägg till familjemedlem"} creating busy={isSaving} onClose={closeAddMember}>
+            {errorMessage && <p role="alert" className="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{errorMessage}</p>}
               <div className="mt-5 grid gap-4 sm:mt-6 sm:grid-cols-[1fr_110px]">
                 <label>
                   <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
@@ -1625,40 +1580,12 @@ export default function FamilyAdmin() {
                   Lägg till
                 </button>
               </div>
-            </div>
-          </div>
+          </DashboardDialog>
         )}
 
         {editingMember && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm sm:items-center">
-            <div className="my-3 w-full max-w-2xl rounded-[2rem] border border-white/10 bg-slate-950 p-4 shadow-2xl sm:my-4 sm:p-6">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-300">
-                    Redigera familjemedlem
-                  </p>
-
-                  <h2 className="mt-1 text-2xl font-bold text-white">
-                    {
-                      editingMember.displayName
-                    }
-                  </h2>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={
-                    cancelEditing
-                  }
-                  disabled={
-                    isSaving
-                  }
-                  className="rounded-xl border border-white/10 bg-white/10 p-2 text-slate-400 transition hover:text-white"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
+          <DashboardDialog title={`Redigera ${editingMember.displayName}`} busy={isSaving} onClose={cancelEditing}>
+            {errorMessage && <p role="alert" className="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{errorMessage}</p>}
               <div className="mt-5 grid gap-4 sm:mt-6 sm:grid-cols-[1fr_110px]">
                 <label>
                   <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
@@ -1960,8 +1887,24 @@ export default function FamilyAdmin() {
                     : "Spara ändringar"}
                 </button>
               </div>
+          </DashboardDialog>
+        )}
+        {confirmation && (
+          <DashboardDialog confirming title={confirmation.action === "archive" ? "Arkivera familjemedlem" : confirmation.action === "restore" ? "Återställ familjemedlem" : confirmation.final ? "Bekräfta permanent radering" : "Radera familjemedlem permanent"} busy={workingId !== null} onClose={() => { setConfirmation(null); setErrorMessage(null); }}>
+            <p className="text-sm text-slate-200">{confirmation.action === "archive" ? `Vill du arkivera ${confirmation.member.displayName}? Personen försvinner från den aktiva familjen men datan sparas.` : confirmation.action === "restore" ? `Vill du återställa ${confirmation.member.displayName} till den aktiva familjen?` : `Vill du radera ${confirmation.member.displayName} permanent?`}</p>
+            {confirmation.action === "delete" && <p className="mt-3 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-300">Personen och all kopplad data raderas. Detta går inte att ångra.{confirmation.final && " Är du helt säker?"}</p>}
+            {errorMessage && <p role="alert" className="mt-3 text-sm text-red-300">{errorMessage}</p>}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={workingId !== null} onClick={() => { setConfirmation(null); setErrorMessage(null); }} className="rounded-xl border border-white/15 px-4 py-2 text-sm disabled:opacity-50">Avbryt</button>
+              <button type="button" disabled={workingId !== null} className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${confirmation.action === "delete" ? "bg-red-700" : "bg-cyan-700"}`} onClick={() => {
+                const { member, action, final } = confirmation;
+                if (action === "delete" && !final) { setConfirmation({ ...confirmation, final: true }); return; }
+                if (action === "delete") void deleteMemberPermanently(member, true);
+                else if (action === "archive") void archiveMember(member, true);
+                else void restoreMember(member, true);
+              }}>{workingId !== null ? "Bearbetar…" : confirmation.action === "delete" ? confirmation.final ? "Radera permanent" : "Fortsätt" : confirmation.action === "archive" ? "Arkivera" : "Återställ"}</button>
             </div>
-          </div>
+          </DashboardDialog>
         )}
       </div>
     </main>
