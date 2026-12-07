@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Star, Settings, ListChecks, Gift, History, LayoutDashboard, RefreshCw, ClipboardCheck } from "lucide-react";
+import { Star, Settings, ListChecks, Gift, History, LayoutDashboard, ClipboardCheck } from "lucide-react";
 import { getFamilyMembersFromDatabase } from "@/lib/family-db";
 import type { FamilyMember } from "@/lib/family";
 import { ageOf, ageFocus, stockholmDate } from "./vardagAge";
@@ -106,7 +106,6 @@ export default function StartVardagTab() {
           <nav aria-label="Vardags navigering" className="grid grid-cols-3 gap-2 xl:grid-cols-6">
             {([{id:"overview",label:"Översikt",Icon:LayoutDashboard,color:"text-cyan-300"},{id:"week",label:"Sysslor",Icon:ListChecks,color:"text-emerald-300"},{id:"rewards",label:"Belöningar",Icon:Gift,color:"text-amber-300"},{id:"history",label:"Historik",Icon:History,color:"text-violet-300"},{id:"admin",label:"Inställningar",Icon:Settings,color:"text-slate-300"},{id:"approvals",label:"Godkännanden",Icon:ClipboardCheck,color:"text-orange-300"}]).map(({id,label,Icon,color})=><button key={id} type="button" aria-pressed={view===id} onClick={()=>navigate(id)} className={`relative flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-xl border p-2 text-center text-xs font-medium sm:text-sm ${view===id?"border-cyan-400/60 bg-cyan-400/15":"border-white/10 bg-[#1e293b] hover:bg-white/10"}`}><Icon size={26} className={color}/><span className="break-words max-w-full">{label}</span>{id==='approvals'&&!pendingError&&pendingCount>0&&<span className="absolute right-1 top-1 rounded-full bg-orange-700 px-1.5 text-xs">{pendingCount}</span>}</button>)}
           </nav>
-          {account && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-slate-400"><span>Saldo <strong className="text-amber-300">{account.balance.toLocaleString("sv-SE")} p</strong></span><span>Veckan <strong className="text-emerald-300">{account.weeklyPoints.toLocaleString("sv-SE")} p</strong></span><span>XP <strong className="text-violet-300">{account.lifetimeXp.toLocaleString("sv-SE")}</strong></span><button type="button" aria-label="Uppdatera poäng" onClick={refreshRedemptions} className="ml-auto flex min-h-7 items-center gap-1 rounded-md border border-white/10 px-2 hover:bg-white/10"><RefreshCw size={12}/> Uppdatera</button></div>}
           {account && !account.enabled && <p className="text-sm text-amber-300">Poängkontot är inaktiverat.</p>}
           <div style={{display:view!=="overview"?"none":undefined}} className="rounded-2xl border border-white/10 bg-[#111d30] p-3 sm:p-4">
             <h2 className="break-words text-xl font-bold">Översikt</h2>
