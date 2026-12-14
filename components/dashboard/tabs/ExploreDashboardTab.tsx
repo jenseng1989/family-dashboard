@@ -64,12 +64,16 @@ const WorldMapDashboard = dynamic(
   { loading: () => <ExploreLoading icon={<Orbit size={23} />} label="Världskarta" /> }
 );
 
-export default function ExploreDashboardTab({ selectedTab = "overview" }: { selectedTab?: "overview" | "space" | "earth" | "world-map" }) {
+const UniverseDashboard = dynamic(() => import("@/components/dashboard/UniverseDashboard"), { ssr: false, loading: () => <ExploreLoading icon={<Orbit size={23} />} label="Universum" /> });
+
+export default function ExploreDashboardTab({ selectedTab = "overview" }: { selectedTab?: "overview" | "space" | "earth" | "world-map" | "universe" }) {
   return (
     <div className="grid w-full min-w-0 grid-cols-12 gap-5">
       <div className="col-span-12 min-w-0">
         {selectedTab === "overview" ? (
           <OverviewDashboard />
+        ) : selectedTab === "universe" ? (
+          <UniverseDashboard />
         ) : selectedTab === "world-map" ? (
           <WorldMapDashboard />
         ) : selectedTab === "space" ? (

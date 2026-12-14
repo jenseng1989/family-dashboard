@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   dashboardName: "Family Dashboard",
   showResorTab: false,
   showHemmet3DTab: false,
+  showUniverseTab: true,
 };
 
 const VALID_TABS: AppTabId[] = [
@@ -47,6 +48,9 @@ function rowsToSettings(rows: SettingsRow[] | null): AppSettings {
         break;
       case "show_resor_tab":
         settings.showResorTab = row.setting_value === "true";
+        break;
+      case "show_universe_tab":
+        settings.showUniverseTab = row.setting_value === "true";
         break;
       case "show_hemmet3d_tab":
         settings.showHemmet3DTab = row.setting_value === "true";

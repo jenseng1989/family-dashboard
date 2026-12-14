@@ -160,6 +160,7 @@ const staticChildMenus: Record<Group, {id: string; label: string; icon: ReactNod
   fun: [
     {id:"overview",label:"Översikt",icon:<Compass size={16}/>},
     {id:"space",label:"Rymden",icon:<Telescope size={16}/>},
+    {id:"universe",label:"Universum",icon:<Orbit size={16}/>},
     {id:"earth",label:"Jorden",icon:<Globe2 size={16}/>},
     {id:"world-map",label:"Världskarta",icon:<Orbit size={16}/>},
   ],
@@ -212,6 +213,7 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
   }, []);
   const childMenus = {
     ...staticChildMenus,
+    fun: staticChildMenus.fun.filter(item => item.id !== "universe" || initialSettings.showUniverseTab),
     family: [...staticChildMenus.family, ...familyMembers.map(member => ({
       id: member.id, label: member.displayName,
       icon: member.memberType === "child" ? <Baby size={16}/> : <UserRound size={16}/>,
@@ -358,7 +360,7 @@ export default function DashboardTabs({initialSettings,startContent,weatherConte
       case "family": return <FamilyDashboardTab selectedLabel={childByGroup.family}/>;
       case "health": return <HealthDashboardTab selectedLabel={childByGroup.health as "Jens" | "Lenita"}/>;
       case "gothenburg": return <GothenburgDashboardTab/>;
-      case "fun": return <ExploreDashboardTab selectedTab={childByGroup.fun as "overview"|"space"|"earth"|"world-map"}/>;
+      case "fun": return <ExploreDashboardTab selectedTab={(childByGroup.fun === "universe" && !initialSettings.showUniverseTab ? "overview" : childByGroup.fun) as "overview"|"space"|"earth"|"world-map"|"universe"}/>;
       case "resor": return initialSettings.showResorTab ? <ResorDashboard/> : startContent.home;
       case "hemmet3d": return initialSettings.showHemmet3DTab ? <SmarthemDashboard embedded selectedCategory={childByGroup.hemmet3d as "Översikt"|"Belysning"|"Media"|"Övervakning"|"El"|"Klimat"|"Administration"}/> : startContent.home;
       default: return startContent.everyday;

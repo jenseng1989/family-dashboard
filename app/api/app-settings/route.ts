@@ -28,6 +28,7 @@ type AppSettings = {
   schoolLunchUrl: string;
   showResorTab: boolean;
   showHemmet3DTab: boolean;
+  showUniverseTab: boolean;
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -37,6 +38,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   schoolLunchUrl: "",
   showResorTab: false,
   showHemmet3DTab: false,
+  showUniverseTab: true,
 };
 
 const VALID_TABS = [
@@ -88,6 +90,9 @@ function rowsToSettings(
         settings.showResorTab = row.setting_value === "true";
         break;
 
+      case "show_universe_tab":
+        settings.showUniverseTab = row.setting_value === "true";
+        break;
       case "show_hemmet3d_tab":
         settings.showHemmet3DTab = row.setting_value === "true";
         break;
@@ -196,6 +201,8 @@ export async function PUT(request: NextRequest) {
         ? body.showHemmet3DTab
         : false;
 
+    const showUniverseTab = typeof body.showUniverseTab === "boolean" ? body.showUniverseTab : true;
+
     const schoolLunchUrl =
       typeof body.schoolLunchUrl === "string"
         ? body.schoolLunchUrl.trim()
@@ -270,6 +277,11 @@ export async function PUT(request: NextRequest) {
         updated_at: new Date().toISOString(),
       },
       {
+        setting_key: "show_universe_tab",
+        setting_value: String(showUniverseTab),
+        updated_at: new Date().toISOString(),
+      },
+      {
         setting_key: "school_lunch_url",
         setting_value: schoolLunchUrl,
         updated_at: new Date().toISOString(),
@@ -307,6 +319,7 @@ export async function PUT(request: NextRequest) {
         schoolLunchUrl,
         showResorTab,
         showHemmet3DTab,
+        showUniverseTab,
       },
     });
   } catch (error) {

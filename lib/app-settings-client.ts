@@ -17,6 +17,7 @@ export type AppSettings = {
   dashboardName: string;
   showResorTab: boolean;
   showHemmet3DTab: boolean;
+  showUniverseTab: boolean;
 };
 
 type AppSettingsResponse = {
@@ -30,6 +31,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   dashboardName: "Family Dashboard",
   showResorTab: false,
   showHemmet3DTab: false,
+  showUniverseTab: true,
 };
 
 const VALID_TABS: AppTabId[] = [
@@ -98,6 +100,7 @@ function normalizeSettings(
     dashboardName,
     showResorTab,
     showHemmet3DTab,
+    showUniverseTab: settings?.showUniverseTab ?? DEFAULT_APP_SETTINGS.showUniverseTab,
   };
 }
 

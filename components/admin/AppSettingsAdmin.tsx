@@ -38,6 +38,7 @@ type AppSettings = {
   schoolLunchUrl: string;
   showResorTab: boolean;
   showHemmet3DTab: boolean;
+  showUniverseTab: boolean;
 };
 
 type ApiResponse = {
@@ -52,6 +53,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   schoolLunchUrl: "",
   showResorTab: false,
   showHemmet3DTab: false,
+  showUniverseTab: true,
 };
 
 const tabOptions: {
@@ -168,7 +170,8 @@ export default function AppSettingsAdmin() {
     settings.schoolLunchUrl !==
       savedSettings.schoolLunchUrl ||
     settings.showResorTab !== savedSettings.showResorTab ||
-    settings.showHemmet3DTab !== savedSettings.showHemmet3DTab;
+    settings.showHemmet3DTab !== savedSettings.showHemmet3DTab ||
+    settings.showUniverseTab !== savedSettings.showUniverseTab;
 
   async function saveSettings() {
     const dashboardName =
@@ -537,6 +540,12 @@ export default function AppSettingsAdmin() {
           </div>
         </section>
 
+        <section className="mt-4 rounded-3xl border border-white/10 bg-white/10 p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-4">
+            <div><h2 className="font-bold text-white">Visa Universum</h2><p className="text-sm text-slate-400">Visa eller dölj underfliken under Utforska.</p></div>
+            <button type="button" role="switch" aria-label="Visa Universum" aria-checked={settings.showUniverseTab} onClick={() => { setSettings(current => ({...current, showUniverseTab: !current.showUniverseTab})); setSuccessMessage(null); }} className={`relative h-8 w-14 shrink-0 rounded-full border transition ${settings.showUniverseTab ? "bg-blue-500" : "bg-slate-700"}`}><span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-transform ${settings.showUniverseTab ? "translate-x-7" : "translate-x-1"}`} /></button>
+          </div>
+        </section>
         {/* SCHOOL */}
         <section className="mt-4 rounded-3xl border border-white/10 bg-white/10 p-4 shadow-2xl shadow-black/20 backdrop-blur-xl sm:mt-5 sm:p-5">
           <div className="flex items-start gap-3 sm:gap-4">
